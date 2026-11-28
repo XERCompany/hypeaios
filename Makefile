@@ -8,9 +8,9 @@ ifeq ($(origin CC),default)
 CC := clang
 endif
 ifeq ($(origin LD),default)
-LD := $(CXX) --target=$(TRIPLE) -fuse-ld=lld
+LD := ld
 endif
-LD ?= $(CXX) --target=$(TRIPLE) -fuse-ld=lld
+LD ?= ld
 BUILD := build
 
 CXXFLAGS := -I$(BUILD) --target=$(TRIPLE) -std=c++20 -Os -ffreestanding -fno-exceptions -fno-rtti \
@@ -90,7 +90,7 @@ $(BUILD)/fonts/%.o: $(BUILD)/fonts/%.cc | $(BUILD)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
 $(BUILD)/kernel.bin: $(KERNEL_OBJECTS) kernel/linker.ld
-	$(LD) -nostdlib -z noexecstack -T kernel/linker.ld -Wl,-Map,$(BUILD)/kernel.map -o $@ $(KERNEL_OBJECTS)
+	$(LD) -nostdlib -z noexecstack -T kernel/linker.ld -Map=$(BUILD)/kernel.map -o $@ $(KERNEL_OBJECTS)
 
 PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/Montserrat.ttf \
 	$(wildcard payload/wallpapers/*.png payload/help/*.txt payload/fonts/* payload/music/*.mp3)

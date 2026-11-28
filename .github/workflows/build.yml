@@ -11,8 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y nasm qemu-system-x86 xorriso make g++ python3
+        run: sudo apt-get update && sudo apt-get install -y nasm qemu-system-x86 xorriso make clang lld python3
       - name: Build raw OS image
         run: make all
       - name: QEMU boot smoke test
@@ -40,5 +42,8 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt --clobber
           else
-            gh release create "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt               --title "HypeAI OS ${version}"               --notes "$notes"               --target "${GITHUB_SHA}"
+            gh release create "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt \
+              --title "HypeAI OS ${version}" \
+              --notes "$notes" \
+              --target "${GITHUB_SHA}"
           fi
