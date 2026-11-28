@@ -93,6 +93,31 @@ namespace hype::hello::store {
         return count;
     }
 
+
+    hcpp::u32 user_at(hcpp::u32 index, char* name_out,
+                      hcpp::size_t cap) noexcept {
+        if (!ensure_schema() || name_out == nullptr || cap == 0) return 0;
+        sqlite3_stmt* stmt = nullptr;
+        if (sqlite3_prepare_v2(db::db_handle(),
+                               "SELECT id,name FROM users ORDER BY id "
+                               "LIMIT 1 OFFSET ?1;",
+                               -1, &stmt, nullptr) != SQLITE_OK)
+            return 0;
+        sqlite3_bind_int(stmt, 1, static_cast<int>(index));
+        hcpp::u32 uid = 0;
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            uid = static_cast<hcpp::u32>(sqlite3_column_int(stmt, 0));
+            const void* text = sqlite3_column_text(stmt, 1);
+            const int bytes = sqlite3_column_bytes(stmt, 1);
+            hcpp::size_t n = bytes > 0 ? static_cast<hcpp::size_t>(bytes) : 0;
+            if (n >= cap) n = cap - 1;
+            if (text != nullptr) hcpp::copy(name_out, text, n);
+            name_out[n] = '\0';
+        }
+        sqlite3_finalize(stmt);
+        return uid;
+    }
+
     hcpp::u32 credential_count() noexcept {
         if (!ensure_schema()) return 0;
         sqlite3_stmt* stmt = nullptr;

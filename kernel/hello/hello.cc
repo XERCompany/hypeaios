@@ -80,6 +80,11 @@ namespace hype::hello {
         return store::insert_user(name.data(), name.size());
     }
 
+    hcpp::u32 hello_user_at(hcpp::u32 index, char* name_out,
+                            hcpp::size_t cap) noexcept {
+        return store::user_at(index, name_out, cap);
+    }
+
     hcpp::u32 hello_find_user(hcpp::StringView name) noexcept {
         if (name.empty()) return 0;
         return store::find_user(name.data(), name.size());
