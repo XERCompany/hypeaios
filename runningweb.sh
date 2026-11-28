@@ -95,7 +95,7 @@ done
     echo "runningweb: no free VNC port in 5900-5909" >&2
     exit 1
 }
-qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900)) -no-reboot"
+qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900))"
 
 QLOG=build/qemu-web.err
 
