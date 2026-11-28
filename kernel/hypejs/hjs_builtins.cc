@@ -1044,11 +1044,118 @@ namespace hype::hjs {
                                      r.u.num >= 0.0);
         }
 
+
+        // ---- string additions: trim/startsWith/endsWith/repeat/replace/pad --------
+
+        HjsValue sm_trim(hjs_context& ctx, HjsValue self, const HjsValue*,
+                         hcpp::u32) noexcept {
+            HjsStr* s = self_str(ctx, self);
+            if (s == nullptr) return HjsValue::undefined();
+            hcpp::u32 lo = 0, hi = s->len;
+            while (lo < hi && (s->data[lo] == ' ' || s->data[lo] == '\t' ||
+                               s->data[lo] == '\n' || s->data[lo] == '\r'))
+                ++lo;
+            while (hi > lo && (s->data[hi - 1] == ' ' || s->data[hi - 1] == '\t' ||
+                               s->data[hi - 1] == '\n' || s->data[hi - 1] == '\r'))
+                --hi;
+            return hjs_str(ctx, s->data + lo, hi - lo);
+        }
+
+        HjsValue sm_starts_ends(hjs_context& ctx, HjsValue self,
+                                const HjsValue* a, hcpp::u32 n,
+                                bool starts) noexcept {
+            HjsStr* s = self_str(ctx, self);
+            if (s == nullptr || n == 0 || a[0].type != HJS_STRING)
+                return HjsValue::boolean(false);
+            HjsStr* needle = a[0].u.str;
+            if (needle == nullptr || needle->len > s->len)
+                return HjsValue::boolean(false);
+            const hcpp::u32 off = starts ? 0 : s->len - needle->len;
+            bool same = true;
+            for (hcpp::u32 i = 0; i < needle->len && same; ++i)
+                if (s->data[off + i] != needle->data[i]) same = false;
+            return HjsValue::boolean(same);
+        }
+
+        HjsValue sm_starts(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                           hcpp::u32 n) noexcept {
+            return sm_starts_ends(ctx, self, a, n, true);
+        }
+
+        HjsValue sm_ends(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                         hcpp::u32 n) noexcept {
+            return sm_starts_ends(ctx, self, a, n, false);
+        }
+
+        HjsValue sm_repeat(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                           hcpp::u32 n) noexcept {
+            HjsStr* s = self_str(ctx, self);
+            if (s == nullptr) return HjsValue::undefined();
+            const hcpp::i64 count = static_cast<hcpp::i64>(arg_num(a, n, 0));
+            if (count < 0 || count > 1024 ||
+                s->len * static_cast<hcpp::u32>(count) > 64u * 1024u) {
+                hjs_err(ctx, "RangeError", "repeat count out of range");
+                return HjsValue::undefined();
+            }
+            char* out = static_cast<char*>(
+                hjs_alloc(ctx, s->len * static_cast<hcpp::u32>(count) + 1));
+            if (out == nullptr) {
+                hjs_err(ctx, "Error", "arena exhausted");
+                return HjsValue::undefined();
+            }
+            hcpp::u32 pos = 0;
+            for (hcpp::i64 k = 0; k < count; ++k)
+                for (hcpp::u32 i = 0; i < s->len; ++i) out[pos++] = s->data[i];
+            return hjs_str(ctx, out, pos);
+        }
+
+        HjsValue sm_replace(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                            hcpp::u32 n) noexcept {
+            HjsStr* s = self_str(ctx, self);
+            if (s == nullptr || n < 2 || a[0].type != HJS_STRING ||
+                a[1].type != HJS_STRING) {
+                return self;
+            }
+            HjsStr* from = a[0].u.str;
+            HjsStr* to = a[1].u.str;
+            if (from == nullptr || to == nullptr || from->len == 0 ||
+                from->len > s->len)
+                return self;
+            // First occurrence only (ES replace with string pattern).
+            hcpp::u32 hit = s->len;
+            for (hcpp::u32 i = 0; i + from->len <= s->len; ++i) {
+                bool same = true;
+                for (hcpp::u32 j = 0; j < from->len && same; ++j)
+                    if (s->data[i + j] != from->data[j]) same = false;
+                if (same) {
+                    hit = i;
+                    break;
+                }
+            }
+            if (hit == s->len) return self;
+            const hcpp::u32 outlen =
+                s->len - from->len + to->len;
+            char* out = static_cast<char*>(hjs_alloc(ctx, outlen + 1));
+            if (out == nullptr) {
+                hjs_err(ctx, "Error", "arena exhausted");
+                return HjsValue::undefined();
+            }
+            hcpp::u32 pos = 0;
+            for (hcpp::u32 i = 0; i < hit; ++i) out[pos++] = s->data[i];
+            for (hcpp::u32 i = 0; i < to->len; ++i) out[pos++] = to->data[i];
+            for (hcpp::u32 i = hit + from->len; i < s->len; ++i)
+                out[pos++] = s->data[i];
+            return hjs_str(ctx, out, pos);
+        }
+
         constexpr ArrMethod k_str_methods[] = {
             {"charAt", sm_charat},     {"indexOf", sm_indexof},
             {"slice", sm_slice},       {"substring", sm_slice},
             {"toUpperCase", sm_upper}, {"toLowerCase", sm_lower},
             {"split", sm_split},       {"includes", sm_includes},
+            {"trim", sm_trim},         {"startsWith", sm_starts},
+            {"endsWith", sm_ends},     {"repeat", sm_repeat},
+            {"replace", sm_replace},
         };
 
         // ---- kernel native bridge ---------------------------------------------------------
