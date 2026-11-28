@@ -3,6 +3,8 @@
 #include "kernel/acpi/acpi.h"
 #include "kernel/acpi/apic.h"
 #include "kernel/arch/x86/hardening.h"
+#include "kernel/arch/x86/gdt.h"
+#include "kernel/userland/ring3test.h"
 #include "kernel/acpi/madt.h"
 #include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/smp.h"
@@ -27,7 +29,7 @@
 
 namespace hype::runtime {
     namespace {
-        constexpr hcpp::size_t max_stages = 16;
+        constexpr hcpp::size_t max_stages = 20;
         RuntimeStage* stages[max_stages];
         hcpp::size_t stage_count;
         RuntimeInfo current{};
@@ -55,6 +57,7 @@ namespace hype::runtime {
             return current.memory_initialized && current.memory_selftest;
         }
         bool vmm_enter(void*) noexcept {
+            x86::gdt_initialize();
             x86::hardening_initialize();
             memory::vmm_initialize();
             current.vmm_initialized = memory::vmm_initialized();
@@ -174,6 +177,8 @@ namespace hype::runtime {
             return guard::guard_runtime_init();
         }
 
+        bool ring3_enter(void*) noexcept { return userland::ring3_smoke_test(); }
+
         bool securecore_enter(void*) noexcept {
             // Runs after PCI scan, VMM and HypeGuard. Firmware Secure Boot is
             // optional on development machines, so the stage verifies what is
@@ -196,6 +201,7 @@ namespace hype::runtime {
         RuntimeStage rng_stage{"rng.entropy", 61, rng_enter, nullptr, StageState::Pending};
         RuntimeStage guard_stage{"guard.hypeguard", 62, guard_enter, nullptr, StageState::Pending};
         RuntimeStage securecore_stage{"security.securecore", 63, securecore_enter, nullptr, StageState::Pending};
+        RuntimeStage ring3_stage{"userland.ring3", 64, ring3_enter, nullptr, StageState::Pending};
     }  // namespace
 
     void initialize() noexcept {
@@ -218,6 +224,7 @@ namespace hype::runtime {
         register_stage(rng_stage);
         register_stage(guard_stage);
         register_stage(securecore_stage);
+        register_stage(ring3_stage);
         current.stages_registered = stage_count;
     }
 
