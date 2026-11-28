@@ -180,12 +180,9 @@ namespace hype::hjs::api {
     };
 
     // ---- Checker ---------------------------------------------------------------
-    // Static source validation without executing side effects in the
-    // target context: parses+runs in a THROWAWAY probe context with a
-    // small step cap, so globals/prints of the real context are never
-    // touched. Honest boundary: scripts with side effects still execute
-    // in the probe — a true parse-only mode needs the parser exposed
-    // separately and is a documented next step.
+    // Static source validation with zero execution: the probe context
+    // feeds the recursive-descent parser directly, so no script code
+    // ever runs — no side effects, no globals, in any context.
     class Checker {
        public:
         struct Report {

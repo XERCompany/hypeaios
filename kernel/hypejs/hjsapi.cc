@@ -1,5 +1,7 @@
 #include "kernel/hypejs/hjsapi.h"
 
+#include "kernel/hypejs/hjs_int.h"
+
 #include "kernel/serial.hpp"
 
 namespace hype::hjs::api {
@@ -38,15 +40,27 @@ namespace hype::hjs::api {
             for (hcpp::size_t i = 0; i < sizeof(msg); ++i) report.error[i] = msg[i];
             return report;
         }
+        // True parse-only validation: the probe context feeds the source
+        // to the recursive-descent parser directly and NOTHING executes —
+        // no side effects, no step counting, no globals, in any context.
         hjs_context* probe = hjs_create(64u * 1024u);
         if (probe == nullptr) {
             const char msg[] = "probe oom";
             for (hcpp::size_t i = 0; i < sizeof(msg); ++i) report.error[i] = msg[i];
             return report;
         }
-        HjsResult result = hjs_eval(probe, source);
-        for (hcpp::size_t i = 0; i < sizeof(report.error); ++i) report.error[i] = result.error[i];
-        report.syntax_ok = result.ok;
+        hcpp::u32 len = 0;
+        while (source[len] != '\0' && len < 64u * 1024u) ++len;
+        HjsNode* root = nullptr;
+        const bool parsed = hjs_parse(*probe, source, len, &root);
+        report.syntax_ok = parsed && root != nullptr;
+        if (!report.syntax_ok) {
+            const char* err = probe->error;
+            hcpp::size_t i = 0;
+            for (; err != nullptr && err[i] != '\0' && i + 1 < sizeof(report.error); ++i)
+                report.error[i] = err[i];
+            report.error[i] = '\0';
+        }
         hjs_destroy(probe);
         return report;
     }
@@ -116,6 +130,12 @@ namespace hype::hjs::api {
         // Checker: good source passes, broken braces fail fast.
         if (!Checker::syntax_check("var x = 1;").syntax_ok) return false;
         if (Checker::syntax_check("var x = {").syntax_ok) return false;
+        // Parse-only proof: syntactically broken source fails even though
+        // it is balanced, and — critically — a side-effecting program
+        // validates WITHOUT executing (the probe never evaluates).
+        if (Checker::syntax_check("var x = ;").syntax_ok) return false;
+        if (!Checker::syntax_check("print('side-effect-free-check'); var y = 42;").syntax_ok)
+            return false;
         if (!Checker::lexically_balanced("(a)[b]{c}")) return false;
         if (Checker::lexically_balanced("(a")) return false;
 
