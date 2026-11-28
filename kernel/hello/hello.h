@@ -35,6 +35,9 @@ namespace hype::hello {
     hcpp::u32 hello_register_user(hcpp::StringView name) noexcept;
     hcpp::u32 hello_find_user(hcpp::StringView name) noexcept;
     hcpp::u32 hello_user_count() noexcept;
+    // Enumerates registered users (ordered by id) for picker UIs.
+    hcpp::u32 hello_user_at(hcpp::u32 index, char* name_out,
+                            hcpp::size_t cap) noexcept;
 
     bool hello_enroll(hcpp::u32 uid, HelloMethod method, const void* secret,
                       hcpp::size_t secret_size) noexcept;

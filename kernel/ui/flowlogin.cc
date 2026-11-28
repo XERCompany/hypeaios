@@ -38,6 +38,8 @@ namespace hype::ui::flowlogin {
         char session_name[32] = {};
         char user_label_text[64] = "user: -";
         hello::HelloMethod method = hello::HelloMethod::PinCode;
+        hcpp::u32 selected_index = 0;
+        hcpp::u32 listed_users = 0;
         hcpp::graphics::Framebuffer* screen_fb = nullptr;
         bool keys_hooked = false;
 
@@ -78,6 +80,49 @@ namespace hype::ui::flowlogin {
             refresh_method_label();
         }
 
+        // Picks the first enrolled method for the selected user so the
+        // greeter never offers a credential the user does not have.
+        void pick_enrolled_method(hcpp::u32 uid) noexcept {
+            const hcpp::u32 mask = hello::hello_methods(uid);
+            if ((mask & (1u << static_cast<hcpp::u32>(hello::HelloMethod::PinCode))) != 0) {
+                method = hello::HelloMethod::PinCode;
+            } else if ((mask & (1u << static_cast<hcpp::u32>(hello::HelloMethod::Password))) != 0) {
+                method = hello::HelloMethod::Password;
+            } else if ((mask & (1u << static_cast<hcpp::u32>(hello::HelloMethod::PasskeyFlash))) != 0) {
+                method = hello::HelloMethod::PasskeyFlash;
+            } else if ((mask & (1u << static_cast<hcpp::u32>(hello::HelloMethod::BioSmart))) != 0) {
+                method = hello::HelloMethod::BioSmart;
+            }
+            refresh_method_label();
+        }
+
+        void select_user(hcpp::u32 index) noexcept {
+            char name[32] = {};
+            const hcpp::u32 uid = hello::hello_user_at(index, name, sizeof(name));
+            if (uid == 0) {
+                return;
+            }
+            selected_index = index;
+            hcpp::size_t len = 0;
+            while (name[len] != '\0') ++len;
+            set_user(uid, hcpp::StringView{name, len});
+            user_label.set_text(user_label_text);
+            pick_enrolled_method(uid);
+        }
+
+        void cycle_user(bool forward) noexcept {
+            if (listed_users == 0) {
+                return;
+            }
+            hcpp::u32 next = selected_index;
+            if (forward) {
+                next = (next + 1) % listed_users;
+            } else {
+                next = next == 0 ? listed_users - 1 : next - 1;
+            }
+            select_user(next);
+        }
+
         void build() noexcept {
             if (built) {
                 return;
@@ -111,6 +156,15 @@ namespace hype::ui::flowlogin {
         void on_key(void*, const input::InputEvent& event) noexcept {
             if (event.type != input::InputEventType::Key ||
                 event.value != static_cast<hcpp::u32>(input::KeyState::Pressed)) {
+                return;
+            }
+            // Arrow up/down cycle the user list in sign-in mode; all
+            // other keys flow through the character path.
+            if (mode == Mode::SignIn && screen_state == State::Shown &&
+                (event.code == 72 || event.code == 80)) {
+                cycle_user(event.code == 80);
+                serial::write_line("ui login user=cycled");
+                if (screen_fb != nullptr) repaint(*screen_fb);
                 return;
             }
             handle_char(input::scancode_last_ascii());
@@ -234,11 +288,15 @@ namespace hype::ui::flowlogin {
         reg_name[0] = '\0';
         if (hello::hello_user_count() == 0) {
             mode = Mode::RegisterName;
+            listed_users = 0;
             user_label.set_text("welcome \xE2\x80\x94 create your user");
             method_label.set_text("enter a username, press Enter");
             serial::write_line("ui login register=required");
         } else {
             mode = Mode::SignIn;
+            listed_users = hello::hello_user_count();
+            selected_index = 0;
+            select_user(0);
             refresh_method_label();
         }
         if (session_uid != 0) {
@@ -296,6 +354,7 @@ namespace hype::ui::flowlogin {
                         }
                         set_user(uid, hcpp::StringView{reg_name, reg_len});
                         user_label.set_text(user_label_text);
+                        listed_users = hello::hello_user_count();
                         serial::write_line("ui login register=created");
                         if (hello::hello_auth(uid, hello::HelloMethod::PinCode,
                                               secret.data(), secret.length()) ==
