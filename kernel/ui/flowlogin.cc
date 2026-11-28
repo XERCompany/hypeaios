@@ -20,11 +20,17 @@
 #include "kernel/ui/widgets/label.h"
 #include "kernel/ui/widgets/panel.h"
 #include "kernel/userservice.h"
+#include "kernel/hello/hellostore.h"
 
 namespace hype::ui::flowlogin {
 
     namespace {
 
+        enum class Mode : hcpp::u8 { SignIn, RegisterName, RegisterPin };
+        Mode mode = Mode::SignIn;
+        char reg_name[24] = {};
+        hcpp::u32 reg_len = 0;
+        char method_label_text[96] = "method: PIN \xE2\x80\x94 enter code, press Enter";
         State screen_state = State::Hidden;
         hello::HelloResult last_submit = hello::HelloResult::NotEnrolled;
         hcpp::u32 user_uid = 0;
@@ -45,6 +51,33 @@ namespace hype::ui::flowlogin {
         WidgetTree tree;
         bool built = false;
 
+        void refresh_method_label() noexcept {
+            const char* hint = "";
+            switch (method) {
+                case hello::HelloMethod::PinCode: hint = "method: PIN \xE2\x80\x94 digits, Enter"; break;
+                case hello::HelloMethod::Password: hint = "method: PASSWORD \xE2\x80\x94 type, Enter"; break;
+                case hello::HelloMethod::PasskeyFlash: hint = "method: PASSKEY FLASH \xE2\x80\x94 insert token, Enter"; break;
+                case hello::HelloMethod::BioSmart: hint = "method: BIOSMART \xE2\x80\x94 sensor, Enter"; break;
+                default: hint = "method: key"; break;
+            }
+            hcpp::size_t i = 0;
+            for (; hint[i] != '\0' && i + 1 < sizeof(method_label_text); ++i)
+                method_label_text[i] = hint[i];
+            method_label_text[i] = '\0';
+            method_label.set_text(method_label_text);
+        }
+
+        void cycle_method() noexcept {
+            switch (method) {
+                case hello::HelloMethod::PinCode: method = hello::HelloMethod::Password; break;
+                case hello::HelloMethod::Password: method = hello::HelloMethod::PasskeyFlash; break;
+                case hello::HelloMethod::PasskeyFlash: method = hello::HelloMethod::BioSmart; break;
+                default: method = hello::HelloMethod::PinCode; break;
+            }
+            secret.clear();
+            refresh_method_label();
+        }
+
         void build() noexcept {
             if (built) {
                 return;
@@ -58,8 +91,7 @@ namespace hype::ui::flowlogin {
             column.set_cross_align(CrossAlign::Stretch);
 
             user_label.set_text(user_label_text);
-            method_label.set_text("method: PIN \xE2\x80\x94 enter code, "
-                                  "press Enter");
+            method_label.set_text(method_label_text);
             method_label.set_color(LabelColor::Muted);
 
             secret.set_focused(true);
@@ -198,6 +230,17 @@ namespace hype::ui::flowlogin {
         overlays.close();
         overlays.toasts().clear();
         users::login_reset();
+        reg_len = 0;
+        reg_name[0] = '\0';
+        if (hello::hello_user_count() == 0) {
+            mode = Mode::RegisterName;
+            user_label.set_text("welcome \xE2\x80\x94 create your user");
+            method_label.set_text("enter a username, press Enter");
+            serial::write_line("ui login register=required");
+        } else {
+            mode = Mode::SignIn;
+            refresh_method_label();
+        }
         if (session_uid != 0) {
             users::login_begin(session_uid);
         }
@@ -217,7 +260,61 @@ namespace hype::ui::flowlogin {
             return true;
         }
         bool consumed = true;
-        if (ascii == '\n' || ascii == '\r') {
+        if (mode == Mode::RegisterName) {
+            if (ascii == '\n' || ascii == '\r') {
+                if (reg_len != 0) {
+                    mode = Mode::RegisterPin;
+                    method_label.set_text("choose a PIN code (4+ digits), Enter");
+                    secret.clear();
+                }
+            } else if (ascii == '\b') {
+                if (reg_len != 0) reg_name[--reg_len] = '\0';
+                user_label.set_text(reg_len != 0 ? reg_name : "enter a username, press Enter");
+            } else if (ascii >= 32 && ascii < 127 && reg_len + 1 < sizeof(reg_name)) {
+                reg_name[reg_len++] = ascii;
+                reg_name[reg_len] = '\0';
+                user_label.set_text(reg_name);
+            }
+            if (screen_fb != nullptr) repaint(*screen_fb);
+            return true;
+        }
+        if (mode == Mode::RegisterPin) {
+            if (ascii == '\n' || ascii == '\r') {
+                if (secret.length() >= 4) {
+                    const hcpp::u32 uid = hello::hello_register_user(
+                        hcpp::StringView{reg_name, reg_len});
+                    if (uid != 0 &&
+                        hello::hello_enroll(uid, hello::HelloMethod::PinCode,
+                                            secret.data(), secret.length())) {
+                        set_user(uid, hcpp::StringView{reg_name, reg_len});
+                        user_label.set_text(user_label_text);
+                        serial::write_line("ui login register=created");
+                        if (hello::hello_auth(uid, hello::HelloMethod::PinCode,
+                                              secret.data(), secret.length()) ==
+                            hello::HelloResult::Ok) {
+                            screen_state = State::Authenticated;
+                            users::login_authenticated();
+                            serial::write_line("ui login=ok");
+                            return true;
+                        }
+                        mode = Mode::SignIn;
+                        refresh_method_label();
+                    } else {
+                        overlays.toasts().show("registration failed", ToastKind::Error, "sign in");
+                        mode = Mode::RegisterName;
+                    }
+                }
+            } else if (ascii == '\b') {
+                consumed = secret.backspace();
+            } else {
+                consumed = secret.push_char(ascii);
+            }
+            if (screen_fb != nullptr) repaint(*screen_fb);
+            return consumed;
+        }
+        if (ascii == '\t') {
+            cycle_method();
+        } else if (ascii == '\n' || ascii == '\r') {
             const hello::HelloResult result = submit();
             if (result == hello::HelloResult::Ok) {
                 return true;
@@ -237,8 +334,20 @@ namespace hype::ui::flowlogin {
         if (screen_state != State::Shown) {
             return last_submit;
         }
-        last_submit = hello::hello_auth(user_uid, method, secret.data(),
-                                        secret.length());
+        if (method == hello::HelloMethod::PasskeyFlash) {
+            // Flash passkey: the secret lives on the USB token, not in
+            // the text field — the field is ignored; auth reads the
+            // device-provisioned token secret via the hello store.
+            hcpp::u8 token[16] = {};
+            if (hello::store::device_secret(token)) {
+                last_submit = hello::hello_auth(user_uid, method, token, sizeof(token));
+            } else {
+                last_submit = hello::HelloResult::NotEnrolled;
+            }
+        } else {
+            last_submit = hello::hello_auth(user_uid, method, secret.data(),
+                                            secret.length());
+        }
         serial::write("hello auth=");
         serial::write(hello::hello_method_name(method));
         serial::write_char(' ');
