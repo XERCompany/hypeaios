@@ -262,6 +262,18 @@ namespace hype::hjs {
             {"function C5(){this.a=1;}var i5=new C5();i5.constructor===C5?1:0", CK_NUM, 1, nullptr},
             {"function CN(){}5 instanceof CN?1:0", CK_NUM, 0, nullptr},
             {"function P(){}function CH(){}CH.prototype=new P();var ci=new CH();ci instanceof P", CK_NUM, 1, nullptr},
+            // higher-order array methods
+            {"var m=[1,2,3].map(function(x){return x*2;});m[2]", CK_NUM, 6, nullptr},
+            {"[1,2,3,4].filter(function(x){return x%2===0;}).length", CK_NUM, 2, nullptr},
+            {"[1,2,3,4].reduce(function(a,b){return a+b;},0)", CK_NUM, 10, nullptr},
+            {"[1,2,3,4].reduce(function(a,b){return a+b;})", CK_NUM, 10, nullptr},
+            {"var fc=0;[5,6].forEach(function(x){fc+=x;});fc", CK_NUM, 11, nullptr},
+            {"[3,7,9].find(function(x){return x>5;})", CK_NUM, 7, nullptr},
+            {"[2,4,6].every(function(x){return x%2===0;})?1:0", CK_NUM, 1, nullptr},
+            {"[1,3,5].some(function(x){return x%2===0;})?1:0", CK_NUM, 0, nullptr},
+            {"var rv=[1,2,3].reverse();rv[0]*100+rv[2]", CK_NUM, 301, nullptr},
+            {"[1,2].concat([3],4).length", CK_NUM, 4, nullptr},
+            {"[1,2,3].map(function(x,i){return x+i;})[2]", CK_NUM, 5, nullptr},
             // arithmetic + precedence + doubles
             {"1 + 2 * 3", CK_NUM, 7, nullptr},
             {"10 / 4", CK_NUM, 2.5, nullptr},
