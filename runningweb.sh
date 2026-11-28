@@ -15,10 +15,13 @@ cd "$(dirname "$0")"
 
 IMG=build/hypeai-os.img
 
-if [ ! -f "$IMG" ] || [ Makefile -nt "$IMG" ]; then
+# Always go through make: the mtime heuristic misses git pulls (only
+# changed files get fresh mtimes), and make itself is incremental, so a
+# no-change rebuild costs nothing.
+if [ ! -f "$IMG" ]; then
     echo "runningweb: building the image first"
-    ./build.sh all
 fi
+./build.sh all >/dev/null
 
 MODE=bios
 PORT=6080

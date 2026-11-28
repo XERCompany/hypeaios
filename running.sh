@@ -13,10 +13,10 @@ cd "$(dirname "$0")"
 
 IMG=build/hypeai-os.img
 
-if [ ! -f "$IMG" ] || [ Makefile -nt "$IMG" ]; then
+if [ ! -f "$IMG" ]; then
     echo "running: building the image first"
-    ./build.sh all
 fi
+./build.sh all >/dev/null
 
 MODE="${1:-bios}"
 
