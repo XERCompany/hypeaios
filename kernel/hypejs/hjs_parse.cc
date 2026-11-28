@@ -866,9 +866,10 @@ namespace hype::hjs {
                 const char* vname = p.tok.p;
                 const hcpp::u32 vlen = p.tok.n;
                 next(p);
-                if (p.tok.kind == TK_OF) {
+                if (p.tok.kind == TK_OF || p.tok.kind == TK_IN) {
+                    const bool is_in = p.tok.kind == TK_IN;
                     next(p);
-                    HjsNode* fo = node(p, N_FOROF);
+                    HjsNode* fo = node(p, is_in ? N_FORIN : N_FOROF);
                     if (fo == nullptr) {
                         return nullptr;
                     }
@@ -878,7 +879,7 @@ namespace hype::hjs {
                                  ? 0
                                  : static_cast<hcpp::u8>(decl);
                     fo->a = parse_expr(p);
-                    if (!expect(p, TK_RPAREN, "expected ) in for-of")) {
+                    if (!expect(p, TK_RPAREN, "expected ) in for-of/in")) {
                         return nullptr;
                     }
                     fo->b = parse_stmt(p);
