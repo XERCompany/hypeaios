@@ -1,0 +1,66 @@
+#!/bin/sh
+# running.sh — boot HypeAI OS in QEMU.
+#
+# Usage:
+#   ./running.sh          BIOS boot, serial console on the terminal
+#   ./running.sh uefi     UEFI boot through OVMF
+#   ./running.sh display  BIOS boot with a graphical window (GTK)
+#   ./running.sh test     build + run the UEFI Secure Boot test chain
+#
+# The image is built first when missing or older than the sources.
+set -e
+cd "$(dirname "$0")"
+
+IMG=build/hypeai-os.img
+
+if [ ! -f "$IMG" ] || [ Makefile -nt "$IMG" ]; then
+    echo "running: building the image first"
+    ./build.sh all
+fi
+
+MODE="${1:-bios}"
+
+# OVMF firmware lookup across distro package layouts.
+find_ovmf() {
+    for f in \
+        /usr/share/OVMF/OVMF_CODE.fd \
+        /usr/share/OVMF/OVMF_CODE_4M.fd \
+        /usr/share/ovmf/OVMF.fd \
+        /usr/share/edk2/ovmf/OVMF_CODE.fd \
+        /usr/share/qemu/OVMF.fd; do
+        [ -f "$f" ] && { echo "$f"; return 0; }
+    done
+    return 1
+}
+
+case "$MODE" in
+    bios)
+        qemu-system-x86_64 -drive format=raw,file="$IMG" \
+            -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
+            -device sb16,audiodev=snd0 -device adlib,audiodev=snd0 \
+            -device AC97,audiodev=snd0 \
+            -device ES1370,audiodev=snd0 \
+            -serial stdio -display none -no-reboot
+        ;;
+    uefi)
+        OVMF_FW="$(find_ovmf)" || {
+            echo "running: OVMF firmware not found - run ./install.sh first" >&2
+            exit 1
+        }
+        qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
+            -drive format=raw,file="$IMG" \
+            -serial stdio -display none -no-reboot
+        ;;
+    display)
+        qemu-system-x86_64 -drive format=raw,file="$IMG" \
+            -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
+            -serial stdio -no-reboot
+        ;;
+    test)
+        ./build.sh test
+        ;;
+    *)
+        echo "usage: ./running.sh [bios|uefi|display|test]" >&2
+        exit 1
+        ;;
+esac
