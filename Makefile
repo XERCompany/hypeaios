@@ -43,10 +43,17 @@ FONT_ASSETS := $(BUILD)/fonts/hypeai-8x16_hpf.cc
 UEFI_CXXFLAGS := --target=x86_64-pc-windows-msvc -std=c++20 -Os \
 	-ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector \
 	-fshort-wchar -mno-red-zone -m64 -Wall -Wextra -I.
+UEFI_SUPPORT_SOURCES := hcpp/memory.cc hcpp/sha256.cc hcpp/ecdsa.cc
+UEFI_SUPPORT_OBJECTS := $(patsubst %.cc,$(BUILD)/uefi-support/%.o,$(UEFI_SUPPORT_SOURCES))
 LLD_LINK ?= lld-link
+UEFI_SB_KEY ?= /usr/share/ovmf/PkKek-1-snakeoil.key
+UEFI_SB_CERT ?= /usr/share/ovmf/PkKek-1-snakeoil.pem
+UEFI_SB_PASS ?= snakeoil
+OVMF_SECUREBOOT_CODE ?= /usr/share/OVMF/OVMF_CODE_4M.snakeoil.fd
+OVMF_SECUREBOOT_VARS ?= /usr/share/OVMF/OVMF_VARS_4M.snakeoil.fd
 OVMF ?= C:/Program Files/qemu/share/edk2-x86_64-code.fd
 
-.PHONY: all clean run test iso vdi usb uefi run-uefi
+.PHONY: all clean run test iso vdi usb uefi run-uefi test-uefi-secureboot
 
 all: $(BUILD)/hypeai-os.img $(FONT_ASSETS)
 
@@ -91,6 +98,7 @@ $(BUILD)/fonts/%.o: $(BUILD)/fonts/%.cc | $(BUILD)
 
 $(BUILD)/kernel.bin: $(KERNEL_OBJECTS) kernel/linker.ld
 	$(LD) -nostdlib -z noexecstack -T kernel/linker.ld -Map=$(BUILD)/kernel.map -o $@ $(KERNEL_OBJECTS)
+	$(PYTHON) tools/sign_kernel.py $@ --in-place
 
 PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/Montserrat.ttf \
 	$(wildcard payload/wallpapers/*.png payload/help/*.txt payload/fonts/* payload/music/*.mp3)
@@ -98,7 +106,7 @@ PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/
 # One hybrid image: stage1/stage2 BIOS boot + hybrid MBR/GPT + FAT32 ESP
 # (BOOTX64.EFI) for UEFI + HYPEDATA blob. Boots BIOS/CSM and UEFI alike.
 $(BUILD)/hypeai-os.img: $(BUILD)/stage1.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin \
-		$(BUILD)/uefi/BOOTX64.EFI tools/mkimage.py $(PAYLOAD_FILES)
+		$(BUILD)/uefi/BOOTX64-signed.EFI tools/mkimage.py $(PAYLOAD_FILES)
 	python3 tools/mkimage.py
 
 run: all
@@ -118,13 +126,32 @@ $(BUILD)/uefi/bootx64.o: boot/uefi/bootx64.cc boot/uefi/efi.hpp kernel/boot_info
 	mkdir -p $(dir $@)
 	$(CXX) $(UEFI_CXXFLAGS) -c $< -o $@
 
-$(BUILD)/uefi/BOOTX64.EFI: $(BUILD)/uefi/bootx64.o
-	$(LLD_LINK) -subsystem:efi_application -entry:efi_main -nodefaultlib -out:$@ $<
+$(BUILD)/uefi-support/%.o: %.cc | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CXX) $(UEFI_CXXFLAGS) -c $< -o $@
+
+$(BUILD)/uefi/BOOTX64.EFI: $(BUILD)/uefi/bootx64.o $(UEFI_SUPPORT_OBJECTS)
+	$(LLD_LINK) -subsystem:efi_application -entry:efi_main -nodefaultlib -out:$@ $^
+
+$(BUILD)/uefi/BOOTX64-signed.EFI: $(BUILD)/uefi/BOOTX64.EFI
+	@if command -v sbsign >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1 && \
+		[ -f "$(UEFI_SB_KEY)" ] && [ -f "$(UEFI_SB_CERT)" ]; then \
+		openssl rsa -in "$(UEFI_SB_KEY)" -passin pass:$(UEFI_SB_PASS) \
+			-out $(BUILD)/uefi/secureboot-dev.key >/dev/null 2>&1 && \
+		chmod 600 $(BUILD)/uefi/secureboot-dev.key && \
+		sbsign --key $(BUILD)/uefi/secureboot-dev.key --cert "$(UEFI_SB_CERT)" \
+			--output $@ $< >/dev/null && \
+		cp "$(UEFI_SB_CERT)" $(BUILD)/uefi/secureboot-dev-cert.pem && \
+		echo "uefi secureboot=signed-dev"; \
+	else \
+		cp $< $@; \
+		echo "uefi secureboot=unsigned (sbsign/key unavailable)"; \
+	fi
 
 # Kept as an alias: the hybrid image already carries the GPT + FAT32 ESP
 # (EFI/BOOT/BOOTX64.EFI + EFI/HYPEAI/KERNEL.BIN) and boots UEFI as-is.
 uefi: $(BUILD)/hypeai-os.img
-	@echo "build/hypeai-os.img is hybrid: boots BIOS/CSM and UEFI (Secure Boot off)."
+	@echo "build/hypeai-os.img is hybrid: boots BIOS/CSM and UEFI; Secure Boot uses the development snakeoil chain when available."
 
 # On Windows QEMU cannot open images under the Cyrillic repo path — copy
 # the image to an ASCII path first (see docs/wiki/build-and-run.md), and
@@ -133,6 +160,9 @@ run-uefi: $(BUILD)/hypeai-os.img
 	qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$(OVMF)" \
 		-drive format=raw,file=$(BUILD)/hypeai-os.img \
 		-serial stdio -display none -no-reboot
+
+test-uefi-secureboot: $(BUILD)/hypeai-os.img
+	./tools/test-uefi-secureboot.sh
 
 $(BUILD)/hypeai-os.vdi: $(BUILD)/hypeai-os.img
 	@if command -v VBoxManage >/dev/null 2>&1; then \
@@ -153,7 +183,7 @@ usb: all
 	@echo "          or balenaEtcher -> Flash from file -> hypeai-os.img"
 	@echo "  Linux:   dd if=build/hypeai-os.img of=/dev/sdX bs=4M status=progress conv=fsync"
 	@echo "ONE image for everything: it boots BIOS/CSM (Legacy) and UEFI alike."
-	@echo "UEFI machines need Secure Boot off - the loader is unsigned."
+	@echo "For Secure Boot on physical machines, enroll build/uefi/secureboot-dev-cert.pem or re-sign with an enrolled key."
 	@echo "Windows will show a ~64MB FAT32 partition on the stick: that is the"
 	@echo "ESP half of the hybrid image (normal - do not format it)."
 

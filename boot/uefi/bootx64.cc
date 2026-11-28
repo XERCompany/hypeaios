@@ -25,7 +25,10 @@
 // to VGA text — documented in docs/wiki/build-and-run.md.
 
 #include "boot/uefi/efi.hpp"
+#include "hcpp/ecdsa.hpp"
+#include "hcpp/sha256.hpp"
 #include "kernel/boot_info.hpp"
+#include "kernel/security/xsecure.h"
 
 namespace {
 
@@ -84,6 +87,83 @@ bool try_reserve_at(hcpp::u64 pages, EFI_PHYSICAL_ADDRESS want) {
     EFI_PHYSICAL_ADDRESS addr = want;
     return g_st->boot_services->allocate_pages(AllocateAddress, EfiLoaderData,
                                              pages, &addr) == EFI_SUCCESS;
+}
+
+hcpp::u8 read_secure_boot_flags() noexcept {
+    using hype::security::secure_flag_custom_mode;
+    using hype::security::secure_flag_firmware_secure_boot;
+    using hype::security::secure_flag_setup_mode;
+    using hype::security::secure_flag_uefi_path;
+
+    hcpp::u8 flags = secure_flag_uefi_path;
+    EFI_RUNTIME_SERVICES* rt = g_st != nullptr ? g_st->runtime_services : nullptr;
+    if (rt == nullptr || rt->get_variable == nullptr) return flags;
+
+    hcpp::u8 value = 0;
+    hcpp::u64 size = sizeof(value);
+    hcpp::u32 attributes = 0;
+    if (rt->get_variable(u"SecureBoot", &EFI_GLOBAL_VARIABLE_GUID, &attributes,
+                         &size, &value) == EFI_SUCCESS && value == 1) {
+        flags |= secure_flag_firmware_secure_boot;
+    }
+
+    value = 0;
+    size = sizeof(value);
+    attributes = 0;
+    if (rt->get_variable(u"SetupMode", &EFI_GLOBAL_VARIABLE_GUID, &attributes,
+                         &size, &value) == EFI_SUCCESS && value == 1) {
+        flags |= secure_flag_setup_mode;
+    }
+
+    value = 0;
+    size = sizeof(value);
+    attributes = 0;
+    if (rt->get_variable(u"CustomMode", &EFI_GLOBAL_VARIABLE_GUID, &attributes,
+                         &size, &value) == EFI_SUCCESS && value == 1) {
+        flags |= secure_flag_custom_mode;
+    }
+    return flags;
+}
+
+bool bytes_equal(const hcpp::u8* left, const hcpp::u8* right, hcpp::size_t count) noexcept {
+    hcpp::u8 diff = 0;
+    for (hcpp::size_t i = 0; i < count; ++i) diff |= left[i] ^ right[i];
+    return diff == 0;
+}
+
+hype::security::ImageTrust verify_kernel_image(hcpp::u64 image_size) noexcept {
+    using hype::security::ImageTrust;
+    using hype::security::SecureImageTrailer;
+    using hype::security::secure_dev_public_key;
+    using hype::security::secure_image_ecdsa_p256_sha256;
+    using hype::security::secure_image_magic;
+    using hype::security::secure_image_version;
+
+    if (image_size <= sizeof(SecureImageTrailer)) return ImageTrust::Unsigned;
+    const auto* image = reinterpret_cast<const hcpp::u8*>(kKernelPhys);
+    const auto* trailer = reinterpret_cast<const SecureImageTrailer*>(
+        image + image_size - sizeof(SecureImageTrailer));
+    if (trailer->magic != secure_image_magic || trailer->version != secure_image_version ||
+        trailer->algorithm != secure_image_ecdsa_p256_sha256) {
+        return ImageTrust::Unsigned;
+    }
+    if (trailer->payload_size + sizeof(SecureImageTrailer) != image_size) {
+        return ImageTrust::Invalid;
+    }
+    if (!bytes_equal(trailer->public_key, secure_dev_public_key, sizeof(secure_dev_public_key))) {
+        return ImageTrust::Invalid;
+    }
+
+    hcpp::u8 digest[32];
+    hcpp::sha256(image, trailer->payload_size, digest);
+    if (!bytes_equal(digest, trailer->payload_hash, sizeof(digest))) {
+        return ImageTrust::Invalid;
+    }
+    if (!hcpp::ecdsa_p256_verify(trailer->public_key, digest, trailer->signature_r,
+                                 trailer->signature_s)) {
+        return ImageTrust::Invalid;
+    }
+    return ImageTrust::SignatureVerified;
 }
 
 hcpp::u8 mask_size(hcpp::u32 mask) {
@@ -427,7 +507,13 @@ extern "C" EFI_STATUS EFIAPI efi_main(EFI_HANDLE image,
     }
 
     const hcpp::u64 kernel_bytes = load_kernel();
-    print(u"HypeBoot-UEFI: kernel loaded\r\n");
+    const hype::security::ImageTrust kernel_trust = verify_kernel_image(kernel_bytes);
+    print(u"HypeBoot-UEFI: kernel loaded, signature=");
+    print(kernel_trust == hype::security::ImageTrust::SignatureVerified ? u"verified\r\n"
+                                                                        : u"invalid-or-missing\r\n");
+    if (kernel_trust != hype::security::ImageTrust::SignatureVerified) {
+        fatal(u"kernel signature verification failed");
+    }
 
     auto* bi = reinterpret_cast<BootInfo*>(kBootInfoPhys);
     kmemset(bi, 0, sizeof(BootInfo));
@@ -437,6 +523,9 @@ extern "C" EFI_STATUS EFIAPI efi_main(EFI_HANDLE image,
     bi->e820_physical = static_cast<hcpp::u32>(kE820Phys);
     bi->kernel_physical = static_cast<hcpp::u32>(kKernelPhys);
     bi->kernel_size = static_cast<hcpp::u32>(kernel_bytes);
+    bi->reserved1[hype::security::bootinfo_secure_flags_index] = read_secure_boot_flags();
+    bi->reserved1[hype::security::bootinfo_kernel_trust_index] =
+        static_cast<hcpp::u8>(kernel_trust);
 
     setup_gop(bi);
     build_page_tables(pt);

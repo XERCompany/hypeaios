@@ -14,7 +14,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y nasm qemu-system-x86 xorriso make clang lld python3
+        run: sudo apt-get update && sudo apt-get install -y nasm qemu-system-x86 xorriso make clang lld python3 ovmf sbsigntool openssl
       - name: Build raw OS image
         run: make all
       - name: QEMU boot smoke test
@@ -30,6 +30,7 @@ jobs:
             build/hypeai-os.img
             build/hypeai-os.iso
             build/version.txt
+            build/uefi/secureboot-dev-cert.pem
       - name: Create tagged release
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         env:
@@ -40,9 +41,9 @@ jobs:
           tag="v${version}"
           notes="HypeAI OS ${version} automated build ${GITHUB_SHA}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt --clobber
+            gh release upload "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt build/uefi/secureboot-dev-cert.pem --clobber
           else
-            gh release create "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt \
+            gh release create "$tag" build/hypeai-os.img build/hypeai-os.iso build/version.txt build/uefi/secureboot-dev-cert.pem \
               --title "HypeAI OS ${version}" \
               --notes "$notes" \
               --target "${GITHUB_SHA}"

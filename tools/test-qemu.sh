@@ -58,7 +58,19 @@ def send(command):
 
 time.sleep(0.25)
 send(b'sendkey a 20\n')
-time.sleep(0.45)
+
+# The kernel is now multi-megabyte and starts audio/video services after the
+# core boot marker. Wait for the late service marker (bounded) before asking
+# QEMU to exit; the previous fixed 450ms delay raced large kernels.
+deadline = time.time() + 8.0
+while time.time() < deadline:
+    try:
+        serial_output = open('build/test-serial.log', errors='replace').read()
+    except OSError:
+        serial_output = ''
+    if 'svc:video running' in serial_output:
+        break
+    time.sleep(0.05)
 send(b'quit\n')
 sock.close()
 PY
@@ -141,4 +153,6 @@ grep -q "video ctrl=ok" <<<"$output"
 grep -q "video fmt=ok" <<<"$output"
 grep -q "video core=ok" <<<"$output"
 grep -q "svc:video running" <<<"$output"
+grep -q "securecore bootfw=" <<<"$output"
+grep -q "svmem=ready" <<<"$output"
 echo "QEMU boot, memory, ACPI, interrupt, keyboard and framebuffer test passed"
