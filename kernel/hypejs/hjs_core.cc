@@ -69,6 +69,7 @@ namespace hype::hjs {
             return HjsValue::undefined();
         }
         o->props = nullptr;
+        o->proto = nullptr;
         HjsValue v{};
         v.type = HJS_OBJECT;
         v.u.obj = o;
@@ -274,6 +275,16 @@ namespace hype::hjs {
         for (HjsProp* p = o != nullptr ? o->props : nullptr; p != nullptr;
              p = p->next) {
             if (str_eq(p->key, p->key_len, key, n)) {
+                return p;
+            }
+        }
+        return nullptr;
+    }
+
+    HjsProp* obj_lookup(HjsObj* o, const char* key, hcpp::u32 n) noexcept {
+        for (hcpp::u32 depth = 0; o != nullptr && depth < hjs_proto_depth_max;
+             ++depth, o = o->proto) {
+            if (HjsProp* p = obj_find(o, key, n); p != nullptr) {
                 return p;
             }
         }

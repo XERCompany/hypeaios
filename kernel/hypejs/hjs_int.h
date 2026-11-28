@@ -25,7 +25,12 @@ namespace hype::hjs {
 
     struct HjsObj {              // plain {k:v} property table
         HjsProp* props;
+        HjsObj* proto;           // prototype chain link (nullptr = none)
     };
+
+    // Prototype-chain walk cap — cycles are rejected at setPrototypeOf,
+    // the cap is belt-and-braces for hand-built chains.
+    constexpr hcpp::u32 hjs_proto_depth_max = 64;
 
     struct HjsArr {              // dense vector, arena chunks (grow-copy)
         HjsValue* items;
@@ -232,6 +237,9 @@ namespace hype::hjs {
 
     // Property ops.
     HjsProp* obj_find(HjsObj* o, const char* key, hcpp::u32 n) noexcept;
+    // Chain-walking read: own props first, then proto links up to
+    // hjs_proto_depth_max. Returns nullptr when absent everywhere.
+    HjsProp* obj_lookup(HjsObj* o, const char* key, hcpp::u32 n) noexcept;
     bool obj_set(hjs_context& ctx, HjsObj* o, const char* key, hcpp::u32 n,
                  HjsValue v) noexcept;
     bool obj_del(HjsObj* o, const char* key, hcpp::u32 n) noexcept;

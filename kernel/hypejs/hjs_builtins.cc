@@ -1030,7 +1030,105 @@ namespace hype::hjs {
             HjsNativeFn fn;
         };
 
+
+        // ---- Object prototype chain -------------------------------------------------
+        // ES5-style prototype plumbing: objects carry a proto link and
+        // reads walk the chain (obj_lookup); writes always target own
+        // properties. Cycles are rejected at setPrototypeOf time.
+
+        HjsValue object_create(hjs_context& ctx, HjsValue, const HjsValue* a,
+                               hcpp::u32 n) noexcept {
+            HjsValue o = hjs_obj(ctx);
+            if (o.type != HJS_OBJECT) {
+                hjs_err(ctx, "Error", "arena exhausted");
+                return HjsValue::undefined();
+            }
+            if (n >= 1) {
+                if (a[0].type == HJS_OBJECT) {
+                    o.u.obj->proto = a[0].u.obj;
+                } else if (a[0].type != HJS_NULL) {
+                    hjs_err(ctx, "TypeError", "prototype must be object or null");
+                    return HjsValue::undefined();
+                }
+            }
+            return o;
+        }
+
+        HjsValue object_get_proto(hjs_context&, HjsValue, const HjsValue* a,
+                                  hcpp::u32 n) noexcept {
+            if (n < 1 || a[0].type != HJS_OBJECT) {
+                return HjsValue::null();
+            }
+            HjsObj* p = a[0].u.obj->proto;
+            if (p == nullptr) {
+                return HjsValue::null();
+            }
+            HjsValue v{};
+            v.type = HJS_OBJECT;
+            v.u.obj = p;
+            return v;
+        }
+
+        HjsValue object_set_proto(hjs_context& ctx, HjsValue, const HjsValue* a,
+                                  hcpp::u32 n) noexcept {
+            if (n < 2 || a[0].type != HJS_OBJECT) {
+                hjs_err(ctx, "TypeError", "setPrototypeOf target must be object");
+                return HjsValue::undefined();
+            }
+            HjsObj* target = a[0].u.obj;
+            HjsObj* proto = nullptr;
+            if (a[1].type == HJS_OBJECT) {
+                proto = a[1].u.obj;
+            } else if (a[1].type != HJS_NULL) {
+                hjs_err(ctx, "TypeError", "prototype must be object or null");
+                return HjsValue::undefined();
+            }
+            // Reject cycles: the new chain must never reach target itself.
+            for (HjsObj* walk = proto; walk != nullptr; walk = walk->proto) {
+                if (walk == target) {
+                    hjs_err(ctx, "TypeError", "cyclic prototype chain");
+                    return HjsValue::undefined();
+                }
+            }
+            target->proto = proto;
+            return a[0];
+        }
+
+        HjsValue object_keys(hjs_context& ctx, HjsValue, const HjsValue* a,
+                             hcpp::u32 n) noexcept {
+            HjsValue out = hjs_arr(ctx);
+            if (out.type != HJS_ARRAY) {
+                hjs_err(ctx, "Error", "arena exhausted");
+                return HjsValue::undefined();
+            }
+            if (n < 1 || a[0].type != HJS_OBJECT) {
+                return out;
+            }
+            for (HjsProp* p = a[0].u.obj->props; p != nullptr; p = p->next) {
+                HjsValue k = hjs_str(ctx, p->key, p->key_len);
+                if (k.type != HJS_STRING || !hjs_arr_push(ctx, out.u.arr, k)) {
+                    hjs_err(ctx, "Error", "arena exhausted");
+                    return HjsValue::undefined();
+                }
+            }
+            return out;
+        }
+
+        HjsValue object_has_own(hjs_context&, HjsValue, const HjsValue* a,
+                                hcpp::u32 n) noexcept {
+            if (n < 2 || a[0].type != HJS_OBJECT || a[1].type != HJS_STRING) {
+                return HjsValue::boolean(false);
+            }
+            return HjsValue::boolean(
+                obj_find(a[0].u.obj, a[1].u.str->data, a[1].u.str->len) != nullptr);
+        }
+
         constexpr GlobalFn k_globals[] = {
+            {"Object.create", object_create},
+            {"Object.getPrototypeOf", object_get_proto},
+            {"Object.setPrototypeOf", object_set_proto},
+            {"Object.keys", object_keys},
+            {"Object.hasOwn", object_has_own},
             {"print", fn_print},
             {"console.log", fn_print},
             {"console.warn", fn_print},

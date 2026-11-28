@@ -238,6 +238,17 @@ namespace hype::hjs {
 
         // clang-format off
         constexpr Test k_tests[] = {
+            // prototype chain: reads walk the chain, writes are own-only
+            {"var pb={a:1};var dc=Object.create(pb);dc.a", CK_NUM, 1, nullptr},
+            {"var pb2={a:1};var dc2=Object.create(pb2);dc2.a=5;pb2.a", CK_NUM, 1, nullptr},
+            {"var pb3={a:1};var dc3=Object.create(pb3);dc3.a=5;dc3.a", CK_NUM, 5, nullptr},
+            {"var pb4={a:9};var dc4=Object.create(pb4);'a' in dc4", CK_NUM, 1, nullptr},
+            {"Object.getPrototypeOf(Object.create({x:1}))===null?0:1", CK_NUM, 1, nullptr},
+            {"var ka=Object.keys({p:1,q:2});ka.length", CK_NUM, 2, nullptr},
+            {"Object.hasOwn({p:1},'p')?1:0", CK_NUM, 1, nullptr},
+            {"Object.hasOwn({p:1},'zz')?1:0", CK_NUM, 0, nullptr},
+            {"var gp={g:1};var mp=Object.create(gp);var lp=Object.create(mp);lp.g", CK_NUM, 1, nullptr},
+            {"var cyc={};var cr=0;try{Object.setPrototypeOf(cyc,cyc);}catch(e){cr=1;}cr", CK_NUM, 1, nullptr},
             // arithmetic + precedence + doubles
             {"1 + 2 * 3", CK_NUM, 7, nullptr},
             {"10 / 4", CK_NUM, 2.5, nullptr},

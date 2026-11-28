@@ -42,7 +42,7 @@ namespace hype::hjs {
                           hcpp::u32 kn) noexcept {
             switch (base.type) {
                 case HJS_OBJECT: {
-                    HjsProp* p = obj_find(base.u.obj, key, kn);
+                    HjsProp* p = obj_lookup(base.u.obj, key, kn);
                     return p != nullptr ? p->v : undef();
                 }
                 case HJS_ARRAY: {
@@ -488,9 +488,10 @@ namespace hype::hjs {
                         return undef();
                     }
                     if (r.type == HJS_OBJECT) {
+                        // `in` walks the prototype chain, per ES spec.
                         return HjsValue::boolean(
-                            obj_find(r.u.obj, key.u.str->data,
-                                     key.u.str->len) != nullptr);
+                            obj_lookup(r.u.obj, key.u.str->data,
+                                       key.u.str->len) != nullptr);
                     }
                     if (r.type == HJS_ARRAY) {
                         hcpp::i64 i = 0;
