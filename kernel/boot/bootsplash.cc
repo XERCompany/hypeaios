@@ -16,7 +16,7 @@ namespace hype::boot {
         constexpr hcpp::u32 wordmark_scale = 4;
         constexpr hcpp::u32 wordmark_ttf_px = 56;
         constexpr hcpp::u8 wordmark_ttf_weight = 96;
-        constexpr hcpp::u32 label_ttf_px = 14;
+        constexpr hcpp::u32 label_ttf_px = 18;
         constexpr hcpp::u32 bar_height = 8;
         constexpr hcpp::u32 bar_max_width = 420;
         constexpr hcpp::u32 spinner_dots = 8;
@@ -86,11 +86,20 @@ namespace hype::boot {
 
         void paint_label(hcpp::StringView name) noexcept {
             const hcpp::u32 label_y = state.bar_y + bar_height + label_gap;
-            fill_bg_region(state.bar_x, label_y, state.bar_w, 22);
-            // bitmap font at scale 2: crisp readable stage labels at boot
-            // resolutions - the tiny TTF rasterizes into broken pixels.
-            hcpp::graphics::draw_text(*state.fb, state.bar_x, label_y, name,
-                                      state.muted_fg, 2);
+            // The clear band must cover the real rasterized line height:
+            // hypetext applies the UI DPI scale to the logical size, so a
+            // fixed-height erase leaves rows of the previous stage label
+            // in place and successive labels pile up into unreadable mush.
+            hcpp::u32 clear_h = 22;
+            if (font::hypefont_ready()) {
+                const hcpp::i32 line = font::text_line_height(label_ttf_px);
+                if (line > 0 && static_cast<hcpp::u32>(line) + 4 > clear_h) {
+                    clear_h = static_cast<hcpp::u32>(line) + 4;
+                }
+            }
+            fill_bg_region(state.bar_x, label_y, state.bar_w, clear_h);
+            boot_draw_text(*state.fb, state.bar_x, label_y, name,
+                           state.muted_fg, 1);
         }
 
         void paint_wordmark() noexcept {
