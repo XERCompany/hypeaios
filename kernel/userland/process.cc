@@ -67,7 +67,7 @@ namespace hype::userland {
 
     // Generalized multi-page creation: the image spans consecutive
     // user pages from user_code_va; entry is base+entry_rva. Used by
-    // the HXU loader; the classic single-page path stays for blobs.
+    // the hxer userland loader; the classic single-page path stays for blobs.
     hcpp::u32 process_create_image(const void* image, hcpp::size_t image_size,
                                    hcpp::u32 entry_rva) noexcept {
         if (image == nullptr || image_size == 0 || entry_rva >= image_size) return 0;
