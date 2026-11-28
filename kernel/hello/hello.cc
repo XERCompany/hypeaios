@@ -42,7 +42,11 @@ namespace hype::hello {
                     return true;
                 }
                 case HelloMethod::Key:
-                case HelloMethod::Face:
+                case HelloMethod::PasskeyFlash:
+                return "passkey-flash";
+            case HelloMethod::BioSmart:
+                return "biosmart";
+            case HelloMethod::Face:
                     return false;
             }
             return false;
@@ -174,6 +178,10 @@ namespace hype::hello {
             case HelloMethod::Key: return "key";
             case HelloMethod::Password: return "password";
             case HelloMethod::PinCode: return "pincode";
+            case HelloMethod::PasskeyFlash:
+                return "passkey-flash";
+            case HelloMethod::BioSmart:
+                return "biosmart";
             case HelloMethod::Face: return "face";
         }
         return "unknown";

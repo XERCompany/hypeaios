@@ -10,6 +10,8 @@ namespace hype::hello {
         Password = 1,
         PinCode = 2,
         Face = 3,
+        PasskeyFlash = 4,  // FIDO-style flash passkey: secret read off the USB token
+        BioSmart = 5,      // biometric smart-unlock class (face/fingerprint sensor)
     };
 
     enum class HelloResult : hcpp::u8 {
