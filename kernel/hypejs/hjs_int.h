@@ -142,6 +142,7 @@ namespace hype::hjs {
         N_DOWHILE,                 // a=cond, b=body
         N_FOR,                     // items[4] = init,test,update,body
         N_FOROF,                   // s=var name, op=decl kind/0, a=iter, b=body
+        N_FORIN,                   // same shape, keys walk the prototype chain
         N_RETURN,                  // a=expr?
         N_BREAK, N_CONTINUE, N_EMPTY,
         N_THROW,                   // a=expr

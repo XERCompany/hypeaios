@@ -249,6 +249,11 @@ namespace hype::hjs {
             {"Object.hasOwn({p:1},'zz')?1:0", CK_NUM, 0, nullptr},
             {"var gp={g:1};var mp=Object.create(gp);var lp=Object.create(mp);lp.g", CK_NUM, 1, nullptr},
             {"var cyc={};var cr=0;try{Object.setPrototypeOf(cyc,cyc);}catch(e){cr=1;}cr", CK_NUM, 1, nullptr},
+            // for-in: own keys, chain keys, shadowing dedupe
+            {"var s='';for(var k in {p:1,q:2}){s+=k;}s.length", CK_NUM, 2, nullptr},
+            {"var fi=Object.create({inh:1});fi.own=2;var s2='';for(var k2 in fi){s2+=k2;}s2.length", CK_NUM, 6, nullptr},
+            {"var fi2=Object.create({dup:1});fi2.dup=9;var c=0;for(var k3 in fi2){c++;}c", CK_NUM, 1, nullptr},
+            {"var nn=0;for(var z in null){nn=1;}nn", CK_NUM, 0, nullptr},
             // arithmetic + precedence + doubles
             {"1 + 2 * 3", CK_NUM, 7, nullptr},
             {"10 / 4", CK_NUM, 2.5, nullptr},

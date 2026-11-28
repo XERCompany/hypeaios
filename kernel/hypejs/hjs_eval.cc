@@ -1186,6 +1186,97 @@ namespace hype::hjs {
                 }
                 return undef();
             }
+            case N_FORIN: {
+                // for-in per ES semantics: keys of the object AND its
+                // prototype chain, each name once (own shadowing wins),
+                // insertion order oldest-first like for-of.
+                HjsValue it = eval_node(ctx, env, n->a);
+                if (!ok(ctx)) {
+                    return undef();
+                }
+                if (it.type == HJS_NULL || it.type == HJS_UNDEFINED) {
+                    return undef();  // ES: no iterations, no error
+                }
+                if (it.type != HJS_OBJECT) {
+                    hjs_err(ctx, "TypeError", "for-in target is not object");
+                    return undef();
+                }
+                // Collect chain keys into a scratch array (arena), own
+                // first then inherited, deduplicated.
+                const hcpp::u32 cap = 256;
+                auto** keys = static_cast<const char**>(
+                    hjs_alloc(ctx, cap * sizeof(const char*)));
+                auto* klens = static_cast<hcpp::u32*>(
+                    hjs_alloc(ctx, cap * sizeof(hcpp::u32)));
+                if (keys == nullptr || klens == nullptr) {
+                    hjs_err(ctx, "Error", "arena exhausted");
+                    return undef();
+                }
+                hcpp::u32 kcount = 0;
+                hcpp::u32 depth = 0;
+                for (HjsObj* o = it.u.obj;
+                     o != nullptr && depth < hjs_proto_depth_max;
+                     o = o->proto, ++depth) {
+                    // props list is newest-first; walk backwards for
+                    // insertion order by counting then indexing.
+                    hcpp::u32 total = 0;
+                    for (HjsProp* q = o->props; q != nullptr; q = q->next) {
+                        ++total;
+                    }
+                    for (hcpp::u32 idx = total; idx != 0; --idx) {
+                        HjsProp* q = o->props;
+                        for (hcpp::u32 step = 1; step < idx; ++step) {
+                            q = q->next;
+                        }
+                        if (q == nullptr) {
+                            break;
+                        }
+                        bool dup = false;
+                        for (hcpp::u32 k = 0; k < kcount; ++k) {
+                            if (str_eq(keys[k], klens[k], q->key,
+                                       q->key_len)) {
+                                dup = true;
+                                break;
+                            }
+                        }
+                        if (!dup && kcount < cap) {
+                            keys[kcount] = q->key;
+                            klens[kcount] = q->key_len;
+                            ++kcount;
+                        }
+                    }
+                }
+                const bool declare = n->op != 0;
+                for (hcpp::u32 count = 0; count < kcount; ++count) {
+                    HjsValue elem = hjs_str(ctx, keys[count], klens[count]);
+                    if (elem.type != HJS_STRING) {
+                        hjs_err(ctx, "Error", "arena exhausted");
+                        return undef();
+                    }
+                    if (declare) {
+                        if (!env_define(ctx, env, n->s, n->sn, elem,
+                                        static_cast<HjsTK>(n->op) ==
+                                            TK_CONST)) {
+                            hjs_err(ctx, "Error", "arena exhausted");
+                            return undef();
+                        }
+                    } else if (!env_assign(ctx, env, n->s, n->sn, elem)) {
+                        return undef();
+                    }
+                    (void)eval_node(ctx, env, n->b);
+                    if (ctx.flow == F_BREAK) {
+                        ctx.flow = F_NORMAL;
+                        break;
+                    }
+                    if (ctx.flow == F_CONTINUE) {
+                        ctx.flow = F_NORMAL;
+                    }
+                    if (!ok(ctx)) {
+                        return undef();
+                    }
+                }
+                return undef();
+            }
             case N_RETURN:
                 if (n->a != nullptr) {
                     ctx.thrown = eval_node(ctx, env, n->a);
