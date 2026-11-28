@@ -32,7 +32,7 @@ namespace hype::userland {
     Process* process_find(hcpp::u32 pid) noexcept;
     hcpp::u32 process_count() noexcept;
     bool process_execute(hcpp::u32 pid) noexcept;
-    // Multi-page image creation (HXU loader): entry = base+entry_rva.
+    // Multi-page image creation (hxer userland loader): entry = base+entry_rva.
     hcpp::u32 process_create_image(const void* image, hcpp::size_t image_size,
                                    hcpp::u32 entry_rva) noexcept;
     // Executes on a preemptible scheduler thread (see process.cc).
