@@ -76,10 +76,11 @@ namespace hype::memory {
         return (pte & entry_address_mask) | (virtual_address & 0xFFFull);
     }
 
-    bool vmm_map_page(hcpp::uintptr_t virtual_address, hcpp::uintptr_t physical_address, bool writable,
-                      bool user, bool executable) noexcept {
-        if (!initialized || (virtual_address % page_size) != 0 || (physical_address % page_size) != 0) return false;
-        hcpp::u64* pml4 = table(current_cr3);
+    bool vmm_map_page_in_root(hcpp::uintptr_t root, hcpp::uintptr_t virtual_address,
+                              hcpp::uintptr_t physical_address, bool writable, bool user,
+                              bool executable) noexcept {
+        if (!initialized || root == 0 || (virtual_address % page_size) != 0 || (physical_address % page_size) != 0) return false;
+        hcpp::u64* pml4 = table(root);
         hcpp::u64* pdpt = child_table_or_allocate(pml4, index_at(virtual_address, 39), true, user);
         if (pdpt == nullptr) return false;
         hcpp::u64* pd = child_table_or_allocate(pdpt, index_at(virtual_address, 30), true, user);
@@ -91,6 +92,28 @@ namespace hype::memory {
         hcpp::u64 flags = vmm_present | (writable ? vmm_writable : 0) | (user ? vmm_user : 0) |
                           (executable ? 0 : vmm_noexec);
         pte = physical_address | flags;
+        invalidate(virtual_address);
+        return true;
+    }
+
+    bool vmm_map_page(hcpp::uintptr_t virtual_address, hcpp::uintptr_t physical_address, bool writable,
+                      bool user, bool executable) noexcept {
+        return vmm_map_page_in_root(current_cr3, virtual_address, physical_address, writable, user,
+                                    executable);
+    }
+
+    bool vmm_unmap_page_in_root(hcpp::uintptr_t root, hcpp::uintptr_t virtual_address) noexcept {
+        if (!initialized || root == 0) return false;
+        hcpp::u64* pml4 = table(root);
+        hcpp::u64* pdpt = child_table_or_allocate(pml4, index_at(virtual_address, 39), false);
+        if (pdpt == nullptr) return false;
+        hcpp::u64* pd = child_table_or_allocate(pdpt, index_at(virtual_address, 30), false);
+        if (pd == nullptr) return false;
+        hcpp::u64* pt = child_table_or_allocate(pd, index_at(virtual_address, 21), false);
+        if (pt == nullptr) return false;
+        hcpp::u64& pte = pt[index_at(virtual_address, 12)];
+        if ((pte & vmm_present) == 0) return false;
+        pte = 0;
         invalidate(virtual_address);
         return true;
     }

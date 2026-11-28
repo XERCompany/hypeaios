@@ -19,6 +19,7 @@ namespace hype::userland {
         hcpp::uintptr_t user_code;      // virtual entry
         hcpp::uintptr_t user_stack_top;
         hcpp::u32 exit_code;
+        hcpp::uintptr_t shared_phys;
     };
 
     void process_initialize() noexcept;
@@ -27,6 +28,7 @@ namespace hype::userland {
     hcpp::u32 process_create(const void* code_image, hcpp::size_t code_size) noexcept;
     Process* process_find(hcpp::u32 pid) noexcept;
     hcpp::u32 process_count() noexcept;
+    bool process_execute(hcpp::u32 pid) noexcept;
     bool process_selftest() noexcept;
 
 }  // namespace hype::userland

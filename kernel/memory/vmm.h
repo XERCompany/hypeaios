@@ -14,6 +14,13 @@ namespace hype::memory {
     bool vmm_initialized() noexcept;
     hcpp::uintptr_t vmm_cr3() noexcept;
     hcpp::uintptr_t vmm_translate(hcpp::uintptr_t virtual_address) noexcept;
+    // Root-parameterized variants: walk/modify the tables of any address
+    // space, not just the active one — required to populate a process's
+    // user slots inside its own CR3 clone.
+    bool vmm_map_page_in_root(hcpp::uintptr_t root, hcpp::uintptr_t virtual_address,
+                              hcpp::uintptr_t physical_address, bool writable, bool user,
+                              bool executable) noexcept;
+    bool vmm_unmap_page_in_root(hcpp::uintptr_t root, hcpp::uintptr_t virtual_address) noexcept;
     bool vmm_map_page(hcpp::uintptr_t virtual_address, hcpp::uintptr_t physical_address, bool writable = true,
                       bool user = false, bool executable = true) noexcept;
     bool vmm_unmap_page(hcpp::uintptr_t virtual_address) noexcept;
