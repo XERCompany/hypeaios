@@ -16,6 +16,8 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
 | 4 | `channel_uptime` | монотонное время нс в rax |
 | 5 | `channel_random` | байт энтропии в al |
 | 6 | `channel_write` | строка в debug console: rdx=user ptr (64-бит), rcx=len (≤240), rax=записано |
+| 7 | `channel_alloc` | ecx=pages (≤16) → user VA в rax, bump-аллокатор процесса, 0 при неудаче |
+| 8 | `channel_free` | rdx=va, ecx=pages → число освобождённых страниц |
 
 Нет POSIX-нумерации, нет copyin/out ABI в стиле Linux, нет таблицы
 системных вызовов. Расширение — по канальной модели (channels/capabilities).
@@ -59,8 +61,39 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
    планировщиком вместе с CR3.
 5. SMP тестируется на 1 CPU в QEMU-тестах; per-cpu данные и TLB
    shootdown — следующие волны.
-6. Нет ELF loader — userland программы пока собираются машинным кодом
-   в selftest-блобах.
+6. ~~Userland программы машинным кодом в selftest-блобах~~ — РЕШЕНО:
+   полный компилируемый pipeline (см. ниже).
+
+## Скомпилированные userland-программы (волна hxercpp)
+
+Userland-программы пишутся на **HypeAICode++ (hcpp)** и компилируются
+clang'ом (порт XERCompany/llvm-hypeai, triple `x86_64-unknown-hypeai`)
+в flat-бинарь формата `.hxer`. Стандартной библиотеки нет и не будет —
+даже stddef/stdint не используются: типы из предопределённых макросов
+компилятора, вся поверхность — `hcpp/userland/`:
+
+- `channel.hpp` — типизированный hcpp-интерфейс channel ABI (ops 1-8);
+- `print.hpp` — print/println/u64/hex с авто-чанкингом write (>240);
+- `heap.hpp` — free-list heap поверх channel alloc/free;
+- `string.hpp` — string/vector с полным C++ объектным циклом.
+
+Pipeline: `tools/build_hxer_program.sh <name>` компилирует
+`kernel/userland/programs/<name>.cc` (freestanding, nostdinc,
+mcmodel=large), линкует flat с entry-shim по фиксированной user base
+`0x0000020000000000`, патчит HXER-заголовок и генерирует embedded
+blob в `kernel/userland/<name>.cc`. Ядро валидирует магию HXER,
+копирует образ (zero-fill хвоста страниц — bss), мапит страницы
+writable+user+executable и исполняет в ring3.
+
+Boot-доказательство: две разные скомпилированные программы (hxercpp,
+hxercppb) исполняются как процессы: `hxer exec=ok cpp=ok cppb=ok`.
+
+Критические исправления этой волны:
+- gate marshal сохраняет r8-r11 — C++ диспетчер их затирал, а
+  компилированный userland держит там временные значения (asm-блобы
+  не использовали r8-r11, поэтому баг был скрыт);
+- хвост страниц образа зануляется — bss компилированных программ;
+- страницы образа writable — bss/data живут рядом с кодом.
 
 ## Ring3 fault containment
 
