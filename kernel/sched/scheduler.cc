@@ -1,6 +1,8 @@
 #include "kernel/sched/internal.h"
 
 #include "kernel/arch/x86/cpu.h"
+#include "kernel/arch/x86/gdt.h"
+#include "kernel/memory/vmm.h"
 #include "kernel/arch/x86/smp.h"
 #include "kernel/memory/pmm.h"
 #include "kernel/sched/watchdog.h"
@@ -176,6 +178,18 @@ namespace hype::sched {
         // pet is lock-free/IRQ-safe, so it is fine under rq_lock; a
         // wedged scheduler simply stops the "sched" source and trips.
         wdt::wdt_pet_name("sched");
+        // Userland context plumbing: ring3-carrying threads bring their
+        // own irq stack and address space. Switching CR3 slightly
+        // before the context switch is safe — kernel PML4 slots are
+        // shared across every cloned address space, so this code and
+        // both thread stacks stay mapped throughout.
+        x86::tss_set_rsp0(next->rsp0 != 0 ? next->rsp0
+                                          : x86::tss_default_rsp0());
+        const hcpp::uintptr_t target_cr3 =
+            next->cr3 != 0 ? next->cr3 : memory::vmm_kernel_cr3();
+        if (target_cr3 != 0 && target_cr3 != hype_cpu_read_cr3()) {
+            memory::vmm_address_space_switch(target_cr3);
+        }
         hype_context_switch(&cur->rsp, next->rsp);
     }
 

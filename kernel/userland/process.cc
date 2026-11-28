@@ -8,6 +8,8 @@
 
 extern "C" hcpp::u32 hype_ring3_enter(hcpp::uintptr_t user_code,
                                       hcpp::uintptr_t user_stack_top) noexcept;
+extern "C" void hype_userland_enter_noreturn(hcpp::uintptr_t user_code,
+                                             hcpp::uintptr_t user_stack_top) noexcept;
 
 namespace hype::userland {
     namespace {
@@ -102,17 +104,37 @@ namespace hype::userland {
         struct ExecArg {
             Process* p;
             hcpp::u32 rc;
+            hcpp::uintptr_t irq_stack_phys;
         };
 
+        // Multiproc-wave entry: the thread ADOPTS its process context
+        // itself before dropping to ring3 — cr3/rsp0/user_ctx are only
+        // needed once userland actually runs, so setting them here is
+        // race-free (the first dispatch correctly used kernel defaults
+        // for this kernel-mode trampoline). There is no continuation
+        // and no return: exit is channel_close -> hype_gate_close ->
+        // sched::exit().
         void process_thread_main(void* raw) noexcept {
             ExecArg* arg = static_cast<ExecArg*>(raw);
             Process* p = arg->p;
-            const hcpp::uintptr_t kernel_root = memory::vmm_cr3();
+            sched::Thread* self = sched::current();
+            if (self != nullptr) {
+                self->cr3 = p->address_space;
+                self->rsp0 = arg->irq_stack_phys != 0
+                                 ? arg->irq_stack_phys + 2 * memory::page_size
+                                 : 0;
+                self->user_ctx = p;
+            }
+            // The first dispatch correctly ran this trampoline under
+            // kernel defaults — the explicit switch here is what takes
+            // userland into the process clone; the scheduler-owned cr3
+            // field keeps every later preemption/resume consistent.
             memory::vmm_address_space_switch(p->address_space);
-            arg->rc = hype_ring3_enter(p->user_code, p->user_stack_top);
-            memory::vmm_address_space_switch(kernel_root);
-            p->state = ProcessState::Exited;
-            p->exit_code = arg->rc;
+            hype_userland_enter_noreturn(p->user_code, p->user_stack_top);
+            // hype_userland_enter_noreturn never returns; reaching this
+            // would mean the iret frame itself is broken.
+            for (;;) {
+            }
         }
 
         // Concurrent kernel-side proof: while the ring3 spin runs, this
@@ -135,27 +157,58 @@ namespace hype::userland {
         }
     }  // namespace
 
+    // Starts a process on its own scheduler thread without waiting:
+    // several processes can be live in ring3 simultaneously, each with
+    // its own irq stack and address space. The RunningProcess outlives
+    // the thread — process_join_threaded finalizes it.
+    struct RunningProcess {
+        sched::Thread* thread;
+        ExecArg arg;
+    };
+
+    bool process_start_threaded(RunningProcess& run, hcpp::u32 pid,
+                                const char* name) noexcept {
+        Process* p = process_find(pid);
+        if (p == nullptr || p->state != ProcessState::Ready) return false;
+        run.arg.p = p;
+        run.arg.rc = 0;
+        run.arg.irq_stack_phys = memory::pmm_allocate_pages(2);
+        p->state = ProcessState::Running;
+        run.thread = sched::create_thread(process_thread_main, &run.arg, name);
+        if (run.thread == nullptr) {
+            if (run.arg.irq_stack_phys != 0) {
+                memory::pmm_free_pages(run.arg.irq_stack_phys, 2);
+            }
+            p->state = ProcessState::Ready;
+            return false;
+        }
+        return true;
+    }
+
+    hcpp::u32 process_join_threaded(RunningProcess& run) noexcept {
+        if (run.thread == nullptr) return 0;
+        const bool joined = sched::join(run.thread);
+        if (run.arg.irq_stack_phys != 0) {
+            memory::pmm_free_pages(run.arg.irq_stack_phys, 2);
+        }
+        if (!joined) return 0;
+        Process* p = run.arg.p;
+        return p->state == ProcessState::Exited ? p->exit_code : 0;
+    }
+
     // Executes a process on a dedicated scheduler thread: the ring3
     // userland can be preempted by the timer mid-execution and other
     // kernel threads run concurrently. Returns the blob's exit code.
     hcpp::u32 process_execute_threaded(hcpp::u32 pid) noexcept {
-        Process* p = process_find(pid);
-        if (p == nullptr || p->state != ProcessState::Ready) return 0;
-        ExecArg arg{p, 0};
-        p->state = ProcessState::Running;
-        sched::Thread* t = sched::create_thread(process_thread_main, &arg, "proc");
-        if (t == nullptr) {
-            p->state = ProcessState::Ready;
-            return 0;
-        }
-        if (!sched::join(t)) return 0;
-        return arg.rc;
+        RunningProcess run{};
+        if (!process_start_threaded(run, pid, "proc")) return 0;
+        return process_join_threaded(run);
     }
 
     namespace {
         // Same blob shape as the ring3 smoke test, but patched with the
         // process-high shared address 0x0000800000004000.
-        hcpp::u32 build_process_blob(hcpp::u8* out) noexcept {
+        hcpp::u32 build_process_blob(hcpp::u8* out, hcpp::u8 letter) noexcept {
             constexpr hcpp::u32 magic_lo = 0x48595045;
             constexpr hcpp::u32 magic_hi = 0x47415445;
             hcpp::u32 i = 0;
@@ -164,7 +217,7 @@ namespace hype::userland {
             for (int b = 0; b < 8; ++b) out[i++] = static_cast<hcpp::u8>(addr >> (8 * b));
             // channel_putc('U') — proof the proprietary service gate
             // services ring3 requests, not just the close path.
-            out[i++] = 0xB2; out[i++] = 0x55;  // mov dl, 'U'
+            out[i++] = 0xB2; out[i++] = letter;  // mov dl, <letter>
             out[i++] = 0xB8; out[i++] = 2; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 2
             out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
             // channel_uptime — proves C++ service marshal: rax back to
@@ -225,7 +278,7 @@ namespace hype::userland {
     bool process_selftest() noexcept {
         process_initialize();
         hcpp::u8 blob[128];
-        const hcpp::u32 len = build_process_blob(blob);
+        const hcpp::u32 len = build_process_blob(blob, 'U');
         const hcpp::u32 pid = process_create(blob, len);
         if (pid == 0) return false;
         // Wave 2 proof: a concurrent kernel dotter thread must complete
@@ -239,9 +292,27 @@ namespace hype::userland {
             __atomic_store_n(&dotter_stop, 0u, __ATOMIC_RELEASE);
             dotter = sched::create_thread(dotter_main, nullptr, "dotter");
         }
-        const hcpp::u32 rc = sched::scheduler_ready()
-                                 ? process_execute_threaded(pid)
-                                 : (process_execute(pid) ? 1u : 0u);
+        // Multiproc proof: a SECOND process with its own blob letter
+        // runs concurrently — two ring3 threads in two address spaces
+        // preempting each other through the timer.
+        hcpp::u8 blob2[128];
+        const hcpp::u32 len2 = build_process_blob(blob2, 'V');
+        const hcpp::u32 pid2 = process_create(blob2, len2);
+        RunningProcess run1{}, run2{};
+        hcpp::u32 rc = 0;
+        hcpp::u32 rc2 = 0;
+        bool concurrent = false;
+        if (sched::scheduler_ready() && pid2 != 0 &&
+            process_start_threaded(run1, pid, "procA") &&
+            process_start_threaded(run2, pid2, "procB")) {
+            rc = process_join_threaded(run1);
+            rc2 = process_join_threaded(run2);
+            concurrent = rc == 1 && rc2 == 1;
+        } else if (sched::scheduler_ready()) {
+            rc = process_execute_threaded(pid);
+        } else {
+            rc = process_execute(pid) ? 1u : 0u;
+        }
         const bool ran = rc == 1;
         if (dotter != nullptr) {
             __atomic_store_n(&dotter_stop, 1u, __ATOMIC_RELEASE);
@@ -261,15 +332,31 @@ namespace hype::userland {
             hcpp::u64 end_ns = s[6] | (static_cast<hcpp::u64>(s[7]) << 32);
             irqspin = end_ns > start_ns && end_ns - start_ns >= 25000000ull;
         }
+        bool magic2 = true;
+        if (concurrent) {
+            Process* p2 = process_find(pid2);
+            magic2 = false;
+            if (p2 != nullptr && p2->shared_phys != 0) {
+                const auto* s2 = reinterpret_cast<const hcpp::u32*>(p2->shared_phys);
+                magic2 = s2[0] == 0x48595045 && s2[1] == 0x47415445 && s2[2] != 0;
+            }
+        }
         bool cleaned = false;
-        if (ran) cleaned = process_destroy(pid) && process_count() == 0;
-        const bool ok = ran && magic && irqspin && cleaned && dotter_ok != 0;
+        if (ran) {
+            cleaned = process_destroy(pid);
+            if (concurrent) cleaned = process_destroy(pid2) && cleaned;
+            cleaned = cleaned && process_count() == 0;
+        }
+        const bool ok = ran && magic && irqspin && cleaned && dotter_ok != 0 &&
+                        (!concurrent || magic2);
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
         serial::write(" svc-uptime=");
         serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
+        serial::write(" multiproc=");
+        serial::write(concurrent && magic2 ? "ok" : (concurrent ? "partial" : "skip"));
         serial::write(" preempt=");
         serial::write(dotter_ok != 0 ? "ok" : "fail");
         serial::write(" irqspin=");

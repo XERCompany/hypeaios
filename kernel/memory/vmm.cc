@@ -9,6 +9,7 @@ namespace hype::memory {
         constexpr hcpp::u64 huge_2m_mask = 0x000FFFFFFFE00000ull;
         constexpr hcpp::u64 huge_1g_mask = 0x000FFFFFC0000000ull;
         hcpp::uintptr_t current_cr3;
+        hcpp::uintptr_t kernel_root_cr3;
         bool initialized;
 
         hcpp::uintptr_t read_cr3() noexcept {
@@ -52,10 +53,15 @@ namespace hype::memory {
 
     void vmm_initialize() noexcept {
         current_cr3 = read_cr3();
+        kernel_root_cr3 = current_cr3;
         initialized = current_cr3 != 0;
     }
     bool vmm_initialized() noexcept { return initialized; }
     hcpp::uintptr_t vmm_cr3() noexcept { return current_cr3; }
+
+    // The boot-time kernel root, captured before any process clone
+    // exists — the scheduler falls back to it for kernel-only threads.
+    hcpp::uintptr_t vmm_kernel_cr3() noexcept { return kernel_root_cr3; }
 
     hcpp::uintptr_t vmm_translate(hcpp::uintptr_t virtual_address) noexcept {
         if (!initialized) return 0;

@@ -13,6 +13,7 @@ namespace hype::memory {
     void vmm_initialize() noexcept;
     bool vmm_initialized() noexcept;
     hcpp::uintptr_t vmm_cr3() noexcept;
+    hcpp::uintptr_t vmm_kernel_cr3() noexcept;
     hcpp::uintptr_t vmm_translate(hcpp::uintptr_t virtual_address) noexcept;
     // Root-parameterized variants: walk/modify the tables of any address
     // space, not just the active one — required to populate a process's
