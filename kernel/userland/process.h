@@ -41,5 +41,6 @@ namespace hype::userland {
     // unknown pid or a process that never ran.
     bool process_destroy(hcpp::u32 pid) noexcept;
     bool process_selftest() noexcept;
+    bool process_faultkill_test() noexcept;
 
 }  // namespace hype::userland

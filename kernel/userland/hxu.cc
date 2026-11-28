@@ -1,3 +1,4 @@
+#include "kernel/time/timer.h"
 #include "kernel/userland/hxu.h"
 
 #include "kernel/serial.hpp"
