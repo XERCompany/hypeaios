@@ -5,6 +5,7 @@
 #include "kernel/arch/x86/hardening.h"
 #include "kernel/arch/x86/gdt.h"
 #include "kernel/userland/ring3test.h"
+#include "kernel/userland/process.h"
 #include "kernel/acpi/madt.h"
 #include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/smp.h"
@@ -177,7 +178,10 @@ namespace hype::runtime {
             return guard::guard_runtime_init();
         }
 
-        bool ring3_enter(void*) noexcept { return userland::ring3_smoke_test(); }
+        bool ring3_enter(void*) noexcept {
+            const bool smoke = userland::ring3_smoke_test();
+            return userland::process_selftest() && smoke;
+        }
 
         bool securecore_enter(void*) noexcept {
             // Runs after PCI scan, VMM and HypeGuard. Firmware Secure Boot is

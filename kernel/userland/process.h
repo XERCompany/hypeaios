@@ -1,0 +1,32 @@
+#pragma once
+
+#include "hcpp/types.hpp"
+
+namespace hype::userland {
+
+    // HypeAI process model (processes wave, step 2). A process owns a
+    // per-process address space (vmm clone), a ring3 entry point and a
+    // user stack; unlike the smoke test it is a persistent entity with
+    // a lifecycle instead of a one-shot iret. Processes still share the
+    // kernel half of the page tables — the higher-half split is a
+    // documented later milestone.
+    enum class ProcessState : hcpp::u8 { Creating, Ready, Running, Exited };
+
+    struct Process {
+        hcpp::u32 pid;
+        ProcessState state;
+        hcpp::uintptr_t address_space;  // PML4 root physical
+        hcpp::uintptr_t user_code;      // virtual entry
+        hcpp::uintptr_t user_stack_top;
+        hcpp::u32 exit_code;
+    };
+
+    void process_initialize() noexcept;
+    // Creates a process: fresh address space, user code/stack pages
+    // mapped inside the clone's user slots. Returns pid or 0.
+    hcpp::u32 process_create(const void* code_image, hcpp::size_t code_size) noexcept;
+    Process* process_find(hcpp::u32 pid) noexcept;
+    hcpp::u32 process_count() noexcept;
+    bool process_selftest() noexcept;
+
+}  // namespace hype::userland
