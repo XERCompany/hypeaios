@@ -26,6 +26,39 @@ namespace hype::hjs::api {
         return scope.track(result.value);
     }
 
+    Value Object::get(Context&, const char* key) const noexcept {
+        if (!valid() || key == nullptr) return Value();
+        hcpp::u32 klen = 0;
+        while (key[klen] != '\0') ++klen;
+        for (HjsProp* p = raw_.u.obj->props; p != nullptr; p = p->next) {
+            if (p->key_len != klen) continue;
+            bool same = true;
+            for (hcpp::u32 i = 0; i < klen; ++i)
+                if (p->key[i] != key[i]) same = false;
+            if (same) return Value(p->v);
+        }
+        return Value();
+    }
+
+    bool Object::set(Context& ctx, const char* key, const Value& v) noexcept {
+        if (!valid() || key == nullptr || !ctx.valid()) return false;
+        hcpp::u32 klen = 0;
+        while (key[klen] != '\0') ++klen;
+        return obj_set(*ctx.raw(), raw_.u.obj, key, klen, v.raw());
+    }
+
+    hcpp::u32 Object::property_count() const noexcept {
+        if (!valid()) return 0;
+        hcpp::u32 count = 0;
+        for (HjsProp* p = raw_.u.obj->props; p != nullptr; p = p->next) ++count;
+        return count;
+    }
+
+    bool Array::push(Context& ctx, const Value& v) noexcept {
+        if (!valid() || !ctx.valid()) return false;
+        return hjs_arr_push(*ctx.raw(), raw_.u.arr, v.raw());
+    }
+
     Checker::Report Checker::syntax_check(const char* source) noexcept {
         Report report{};
         report.syntax_ok = false;
@@ -138,6 +171,23 @@ namespace hype::hjs::api {
             return false;
         if (!Checker::lexically_balanced("(a)[b]{c}")) return false;
         if (Checker::lexically_balanced("(a")) return false;
+
+        // Object + Array embedder access.
+        Value ov = ctx.eval("var o = {a: 5, b: 7}; o", scope, &ok);
+        if (!ok) return false;
+        Object obj(ov);
+        if (!obj.valid() || obj.property_count() != 2) return false;
+        if (!obj.get(ctx, "a").is_number() || obj.get(ctx, "a").to_number() != 5.0) return false;
+        if (!obj.set(ctx, "c", Value(HjsValue::number(9.0)))) return false;
+        if (obj.get(ctx, "c").to_number() != 9.0) return false;
+
+        Value av = ctx.eval("var q = [10, 20]; q", scope, &ok);
+        if (!ok) return false;
+        Array arr(av);
+        if (!arr.valid() || arr.length() != 2) return false;
+        if (arr.at(1).to_number() != 20.0) return false;
+        if (!arr.push(ctx, Value(HjsValue::number(30.0)))) return false;
+        if (arr.length() != 3 || arr.at(2).to_number() != 30.0) return false;
 
         serial::write("hjsapi scope-heap-context-value-checker-utf8=ok\r\n");
         return true;
