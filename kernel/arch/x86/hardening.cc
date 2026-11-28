@@ -2,6 +2,8 @@
 
 #include "kernel/arch/x86/cpu.h"
 #include "kernel/arch/x86/cpuid.h"
+
+extern "C" hcpp::u8 hype_smap_active;
 #include "kernel/serial.hpp"
 
 namespace hype::x86 {
@@ -25,7 +27,10 @@ namespace hype::x86 {
         hcpp::u64 cr4 = hype_cpu_read_cr4();
         const hcpp::u32 leaf7 = cpuid_features().leaf7_ebx;
         if ((leaf7 & cpuid7_smep) != 0) cr4 |= cr4_smep;
-        if ((leaf7 & cpuid7_smap) != 0) cr4 |= cr4_smap;
+        if ((leaf7 & cpuid7_smap) != 0) {
+            cr4 |= cr4_smap;
+            hype_smap_active = 1;
+        }
         hype_cpu_write_cr4(cr4);
         cr4 = hype_cpu_read_cr4();
         info.smep = (cr4 & cr4_smep) != 0;
