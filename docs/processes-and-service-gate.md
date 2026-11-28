@@ -61,3 +61,22 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
    shootdown — следующие волны.
 6. Нет ELF loader — userland программы пока собираются машинным кодом
    в selftest-блобах.
+
+## Ring3 fault containment
+
+CPU faults raised while executing userland (cs DPL3) on a process thread
+kill the faulting process instead of panicking the kernel
+(kernel/interrupts/idt.cc). The exception frame is rewritten so iret
+re-enters ring0 in a small thunk (fresh irq-stack top, kernel cs/ss,
+IF=1) which marks the process Exited with exit code 128+vector and
+kills the thread through the scheduler — the same shallow-frame shape
+as the channel_close exit path. Ring0 faults still panic; a faulting
+kernel is never trusted to continue. Boot proof: a process whose first
+instruction writes an unmapped user page dies with exit code 142
+(128+14) while the boot continues to completion (`faultkill=ok`).
+
+Open boundary: after a faultkilled process, threads created later in
+the same boot sometimes fail to dispatch. The containment proof is
+therefore sequenced as the LAST userland test of the boot; the root
+cause in the scheduler/parked-frame interaction is still open.
+

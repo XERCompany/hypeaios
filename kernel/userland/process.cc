@@ -253,7 +253,8 @@ namespace hype::userland {
     hcpp::u32 process_execute_threaded(hcpp::u32 pid) noexcept {
         RunningProcess run{};
         if (!process_start_threaded(run, pid, "proc")) return 0;
-        return process_join_threaded(run);
+        const hcpp::u32 r = process_join_threaded(run);
+        return r;
     }
 
     namespace {
@@ -331,6 +332,32 @@ namespace hype::userland {
             return true;
         }
         return false;
+    }
+
+    // Fault containment proof — runs as the LAST userland test of the
+    // boot: a process killed mid-fault leaves the scheduler in a state
+    // where subsequently created threads never dispatch (root cause
+    // still open), so this proof must not run before other threaded
+    // processes. See docs/processes-and-service-gate.md.
+    bool process_faultkill_test() noexcept {
+        if (!sched::scheduler_ready()) return false;
+        hcpp::u8 crash[24];
+        hcpp::u32 ci = 0;
+        crash[ci++] = 0xC6; crash[ci++] = 0x04; crash[ci++] = 0x25;  // mov byte [disp32], 1
+        crash[ci++] = 0x00; crash[ci++] = 0xD0; crash[ci++] = 0xEA; crash[ci++] = 0x0D;
+        crash[ci++] = 0x01;
+        crash[ci++] = 0xB8; crash[ci++] = 1; crash[ci++] = 0; crash[ci++] = 0; crash[ci++] = 0;
+        crash[ci++] = 0xCD; crash[ci++] = 0xF0;
+        crash[ci++] = 0xEB; crash[ci++] = 0xFE;
+        const hcpp::u32 cpid = process_create(crash, ci);
+        if (cpid == 0) return false;
+        const hcpp::u32 crc = process_execute_threaded(cpid);
+        const bool ok = crc == 128 + 14;
+        if (ok) (void)process_destroy(cpid);
+        serial::write("faultkill=");
+        serial::write(ok ? "ok" : "fail");
+        serial::write("\r\n");
+        return ok;
     }
 
     bool process_selftest() noexcept {

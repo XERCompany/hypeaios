@@ -1,6 +1,7 @@
 #include "kernel/interrupts/idt.h"
 
 #include "kernel/arch/x86/apic.h"
+#include "kernel/arch/x86/gdt.h"
 #include "kernel/arch/x86/cpu.h"
 #include "kernel/arch/x86/smp.h"
 #include "kernel/arch/x86/io.h"
@@ -11,6 +12,7 @@
 #include "kernel/irq.h"
 #include "kernel/panic.h"
 #include "kernel/sched/thread.h"
+#include "kernel/userland/process.h"
 #include "kernel/sched/watchdog.h"
 #include "kernel/serial.hpp"
 
@@ -65,6 +67,31 @@ namespace hype::interrupts {
         }
         void mouse_handler(void*, hcpp::u32) noexcept { input::msaux_irq(); }
     }  // namespace
+    volatile hcpp::u64 faultkill_vector;
+    volatile hcpp::u64 faultkill_rip;
+
+    // Ring0 re-entry target for ring3 fault containment: runs through a
+    // normal iret out of isr_common, so the thread exits with the same
+    // shallow frame shape as the proven channel_close exit path.
+    extern "C" void faultkill_thunk() noexcept {
+        sched::Thread* cur = sched::current();
+        if (cur != nullptr && cur->user_ctx != nullptr) {
+            auto* proc = static_cast<userland::Process*>(cur->user_ctx);
+            proc->state = userland::ProcessState::Exited;
+            proc->exit_code = static_cast<hcpp::u32>(128 + faultkill_vector);
+            serial::write("process faultkill pid=");
+            serial::write_hex64(proc->pid);
+            serial::write(" vec=");
+            serial::write_hex64(faultkill_vector);
+            serial::write(" rip=");
+            serial::write_hex64(faultkill_rip);
+            serial::write("\r\n");
+        }
+        sched::exit();  // noreturn
+        for (;;) {
+        }
+    }
+
     extern "C" void interrupt_handle(hcpp::u64 vector, hcpp::u64 error,
                                      InterruptRegisters* regs) noexcept {
         if (vector >= 32 && vector < 48) {
@@ -92,6 +119,32 @@ namespace hype::interrupts {
             // so returning here would re-fault forever. Route every
             // exception (div0, debug, nmi, bp, of, br, ud, nm, df, ts,
             // np, ss, gp, pf, mf, ac, mc, xm, ...) to the panic path.
+            // Ring3 fault containment: a fault raised while executing
+            // userland (cs DPL3) on a process thread kills the faulting
+            // process instead of panicking the whole kernel. Exiting
+            // directly from inside the nested exception frame wedges
+            // the scheduler, so the iret frame is rewritten instead:
+            // isr_common completes normally and "returns" into a ring0
+            // thunk whose frame shape matches the proven channel-close
+            // exit path — shallow, on the irq stack, IF=1.
+            if (regs != nullptr && (regs->cs & 3) == 3) {
+                sched::Thread* cur = sched::current();
+                if (cur != nullptr && cur->user_ctx != nullptr) {
+                    faultkill_vector = vector;
+                    faultkill_rip = regs->rip;
+                    regs->rip = reinterpret_cast<hcpp::u64>(&faultkill_thunk);
+                    regs->cs = 0x18;  // kernel code selector, RPL0
+                    regs->rflags = 0x202;
+                    // iretq ALWAYS pops rsp/ss in long mode — the frame
+                    // still carries the ring3 stack values, which are
+                    // invalid for ring0 execution. Redirect the stack
+                    // to the top of this thread's irq stack (the frame
+                    // below is abandoned anyway).
+                    regs->rsp = cur->rsp0 != 0 ? cur->rsp0 : x86::tss_default_rsp0();
+                    regs->ss = 0x10;  // kernel data selector
+                    return;
+                }
+            }
             InterruptRegisters fallback{};
             if (regs == nullptr) {
                 fallback.vector = vector;

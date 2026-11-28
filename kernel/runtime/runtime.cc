@@ -11,6 +11,7 @@
 #include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/smp.h"
 #include "kernel/core_services.h"
+#include "kernel/serial.hpp"
 #include "kernel/firewire/firewirebus.h"
 #include "kernel/guard/guardapi.h"
 #include "kernel/interrupts/idt.h"
@@ -181,7 +182,10 @@ namespace hype::runtime {
 
         bool ring3_enter(void*) noexcept {
             const bool smoke = userland::ring3_smoke_test();
-            return userland::process_selftest() && userland::hxu_selftest() && smoke;
+            const bool ps = userland::process_selftest();
+            const bool hx = userland::hxu_selftest();
+            const bool fk = userland::process_faultkill_test();
+            return ps && hx && smoke && fk;
         }
 
         bool securecore_enter(void*) noexcept {
