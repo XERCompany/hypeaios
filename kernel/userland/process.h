@@ -20,6 +20,8 @@ namespace hype::userland {
         hcpp::uintptr_t user_stack_top;
         hcpp::u32 exit_code;
         hcpp::uintptr_t shared_phys;
+        hcpp::uintptr_t code_phys;
+        hcpp::uintptr_t stack_phys;
     };
 
     void process_initialize() noexcept;
@@ -29,6 +31,10 @@ namespace hype::userland {
     Process* process_find(hcpp::u32 pid) noexcept;
     hcpp::u32 process_count() noexcept;
     bool process_execute(hcpp::u32 pid) noexcept;
+    // Frees every frame the process owns, tears its user slots out of
+    // the clone root and releases the address space. Returns false for
+    // unknown pid or a process that never ran.
+    bool process_destroy(hcpp::u32 pid) noexcept;
     bool process_selftest() noexcept;
 
 }  // namespace hype::userland

@@ -49,6 +49,8 @@ namespace hype::userland {
         p.user_stack_top = user_stack_va + 2 * memory::page_size;
         p.exit_code = 0;
         p.shared_phys = shared_phys;
+        p.code_phys = code_phys;
+        p.stack_phys = stack_phys;
         // Copy the image into the code frame through its physical alias.
         auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
         const auto* src = reinterpret_cast<const hcpp::u8*>(code_image);
@@ -115,6 +117,26 @@ namespace hype::userland {
         }
     }
 
+    bool process_destroy(hcpp::u32 pid) noexcept {
+        for (hcpp::u32 i = 0; i < used; ++i) {
+            Process& p = processes[i];
+            if (p.pid != pid || p.state != ProcessState::Exited) continue;
+            memory::vmm_unmap_page_in_root(p.address_space, user_code_va);
+            memory::vmm_unmap_page_in_root(p.address_space, user_stack_va);
+            memory::vmm_unmap_page_in_root(p.address_space, user_stack_va + memory::page_size);
+            memory::vmm_unmap_page_in_root(p.address_space, user_shared_va);
+            memory::vmm_address_space_destroy(p.address_space);
+            memory::pmm_free_pages(p.code_phys, 1);
+            memory::pmm_free_pages(p.stack_phys, 2);
+            memory::pmm_free_pages(p.shared_phys, 1);
+            // Compact the table so slots are reusable.
+            for (hcpp::u32 j = i + 1; j < used; ++j) processes[j - 1] = processes[j];
+            --used;
+            return true;
+        }
+        return false;
+    }
+
     bool process_selftest() noexcept {
         process_initialize();
         hcpp::u8 blob[64];
@@ -128,13 +150,17 @@ namespace hype::userland {
             const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
             magic = s[0] == 0x48595045 && s[1] == 0x47415445 && s[2] != 0;
         }
-        const bool ok = ran && magic;
+        bool cleaned = false;
+        if (ran) cleaned = process_destroy(pid) && process_count() == 0;
+        const bool ok = ran && magic && cleaned;
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
         serial::write(" svc-uptime=");
         serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
+        serial::write(" cleanup=");
+        serial::write(cleaned ? "ok" : "fail");
         serial::write("\r\n");
         return ok;
     }
