@@ -58,7 +58,9 @@ hype_ring3_enter:
 ; through the scheduler (the thread dies instead of returning). This
 ; eliminates the singleton continuation that limited the system to
 ; one ring3 execution at a time.
+; rdx = shared page VA, handed to the program in rbx (process ABI).
 hype_userland_enter_noreturn:
+    mov rbx, rdx
     push 0x23                 ; user ss
     push rsi                  ; user rsp
     push 0x202                ; rflags: IF=1

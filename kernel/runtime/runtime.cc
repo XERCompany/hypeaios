@@ -6,6 +6,7 @@
 #include "kernel/arch/x86/gdt.h"
 #include "kernel/userland/ring3test.h"
 #include "kernel/userland/process.h"
+#include "kernel/userland/hxu.h"
 #include "kernel/acpi/madt.h"
 #include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/smp.h"
@@ -180,7 +181,7 @@ namespace hype::runtime {
 
         bool ring3_enter(void*) noexcept {
             const bool smoke = userland::ring3_smoke_test();
-            return userland::process_selftest() && smoke;
+            return userland::process_selftest() && userland::hxu_selftest() && smoke;
         }
 
         bool securecore_enter(void*) noexcept {
