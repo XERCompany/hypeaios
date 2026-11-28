@@ -86,8 +86,11 @@ namespace hype::boot {
 
         void paint_label(hcpp::StringView name) noexcept {
             const hcpp::u32 label_y = state.bar_y + bar_height + label_gap;
-            fill_bg_region(state.bar_x, label_y, state.bar_w, 18);
-            boot_draw_text(*state.fb, state.bar_x, label_y, name, state.muted_fg, 1);
+            fill_bg_region(state.bar_x, label_y, state.bar_w, 22);
+            // bitmap font at scale 2: crisp readable stage labels at boot
+            // resolutions - the tiny TTF rasterizes into broken pixels.
+            hcpp::graphics::draw_text(*state.fb, state.bar_x, label_y, name,
+                                      state.muted_fg, 2);
         }
 
         void paint_wordmark() noexcept {
