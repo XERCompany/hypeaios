@@ -75,7 +75,8 @@ namespace hype::userland {
             Process* q = process_find(pid2);
             if (rc2 == 1 && q != nullptr && q->shared_phys != 0) {
                 const auto* s2 = reinterpret_cast<const hcpp::u32*>(q->shared_phys);
-                cpp_ok = s2[0] == 0x58504343 && s2[1] == 0x48454150 && s2[2] == 1;
+                cpp_ok = s2[0] == 0x58504343 && s2[1] == 0x48454150 && s2[2] == 1 &&
+                         s2[3] == 0x4F424A21;  // string/vector object lifecycle
             }
             cpp_ok = cpp_ok && process_destroy(pid2);
         }
