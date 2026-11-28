@@ -1,11 +1,9 @@
 #pragma once
 
-// hypejs — HypeAIJS, a JavaScript engine for the HypeAI OS kernel
-// (issue #181, "V8 -> HypeAIJS").
+// hypejs — HypeAIJS, the proprietary JavaScript engine of HypeAI OS.
 //
-// Real V8 is not portable here (millions of LOC, JIT, ICU, libc), so
-// this is an honest QuickJS/Duktape-class engine written for the
-// freestanding kernel: hand-rolled tokenizer, recursive-descent parser
+// An honest QuickJS/Duktape-class engine written for the freestanding
+// kernel: hand-rolled tokenizer, recursive-descent parser
 // producing a real AST, and a tree-walking interpreter over arena-heap
 // values. ES-subset — doubles via SSE, no GC (the context arena is
 // released whole), no JIT, no prototypes.

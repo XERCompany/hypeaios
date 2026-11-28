@@ -1,0 +1,126 @@
+#include "kernel/hypejs/hjsapi.h"
+
+#include "kernel/serial.hpp"
+
+namespace hype::hjs::api {
+
+    Utf8String::Utf8String(Context& ctx, const Value& v) noexcept {
+        if (!ctx.valid()) {
+            data_[0] = '\0';
+            length_ = 0;
+            return;
+        }
+        length_ = hjs_to_string_buf(ctx.raw(), v.raw(), data_, capacity);
+    }
+
+    Value Context::eval(const char* source, Scope& scope, bool* ok_out) noexcept {
+        if (ctx_ == nullptr || source == nullptr) {
+            if (ok_out != nullptr) *ok_out = false;
+            return scope.track(HjsValue::undefined());
+        }
+        HjsResult result = hjs_eval(ctx_, source);
+        if (ok_out != nullptr) *ok_out = result.ok;
+        if (!result.ok) return scope.track(HjsValue::undefined());
+        return scope.track(result.value);
+    }
+
+    Checker::Report Checker::syntax_check(const char* source) noexcept {
+        Report report{};
+        report.syntax_ok = false;
+        report.error[0] = '\0';
+        if (source == nullptr) {
+            const char msg[] = "null source";
+            for (hcpp::size_t i = 0; i < sizeof(msg); ++i) report.error[i] = msg[i];
+            return report;
+        }
+        if (!lexically_balanced(source)) {
+            const char msg[] = "unbalanced braces";
+            for (hcpp::size_t i = 0; i < sizeof(msg); ++i) report.error[i] = msg[i];
+            return report;
+        }
+        hjs_context* probe = hjs_create(64u * 1024u);
+        if (probe == nullptr) {
+            const char msg[] = "probe oom";
+            for (hcpp::size_t i = 0; i < sizeof(msg); ++i) report.error[i] = msg[i];
+            return report;
+        }
+        HjsResult result = hjs_eval(probe, source);
+        for (hcpp::size_t i = 0; i < sizeof(report.error); ++i) report.error[i] = result.error[i];
+        report.syntax_ok = result.ok;
+        hjs_destroy(probe);
+        return report;
+    }
+
+    bool Checker::lexically_balanced(const char* source) noexcept {
+        if (source == nullptr) return false;
+        int braces = 0;
+        int parens = 0;
+        int brackets = 0;
+        bool in_string = false;
+        char quote = 0;
+        for (const char* p = source; *p != '\0'; ++p) {
+            const char c = *p;
+            if (in_string) {
+                if (c == '\\' && p[1] != '\0') {
+                    ++p;
+                    continue;
+                }
+                if (c == quote) in_string = false;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                in_string = true;
+                quote = c;
+            } else if (c == '{') {
+                ++braces;
+            } else if (c == '}') {
+                if (--braces < 0) return false;
+            } else if (c == '(') {
+                ++parens;
+            } else if (c == ')') {
+                if (--parens < 0) return false;
+            } else if (c == '[') {
+                ++brackets;
+            } else if (c == ']') {
+                if (--brackets < 0) return false;
+            }
+        }
+        return braces == 0 && parens == 0 && brackets == 0 && !in_string;
+    }
+
+    bool hjsapi_selftest() noexcept {
+        Context ctx(64u * 1024u);
+        if (!ctx.valid()) return false;
+
+        Scope scope;
+        bool ok = false;
+        Value v = ctx.eval("1 + 2 * 3", scope, &ok);
+        if (!ok || !v.is_number() || v.to_number() != 7.0) return false;
+
+        // Utf8String materialization.
+        Utf8String str(ctx, v);
+        if (str.length() == 0 || str.c_str()[0] != '7') return false;
+
+        // Global persists across scopes.
+        Global<Value> persistent(v);
+        if (persistent.is_empty() || persistent.get().to_number() != 7.0) return false;
+        persistent.reset();
+        if (!persistent.is_empty()) return false;
+
+        // Heap accounting reacts to allocations.
+        const hcpp::u32 before = ctx.heap().used_bytes();
+        (void)ctx.eval("var s = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';", scope, &ok);
+        if (!ok) return false;
+        if (ctx.heap().used_bytes() <= before) return false;
+
+        // Checker: good source passes, broken braces fail fast.
+        if (!Checker::syntax_check("var x = 1;").syntax_ok) return false;
+        if (Checker::syntax_check("var x = {").syntax_ok) return false;
+        if (!Checker::lexically_balanced("(a)[b]{c}")) return false;
+        if (Checker::lexically_balanced("(a")) return false;
+
+        serial::write("hjsapi scope-heap-context-value-checker-utf8=ok\r\n");
+        return true;
+    }
+
+}  // namespace hype::hjs::api

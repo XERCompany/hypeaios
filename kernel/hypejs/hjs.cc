@@ -8,6 +8,7 @@
 // bounded for a kernel scripting engine.
 
 #include "kernel/hypejs/hjs_int.h"
+#include "kernel/hypejs/hjsapi.h"
 
 #include "hcpp/memory.hpp"
 #include "kernel/memory/pmm.h"
@@ -388,6 +389,7 @@ namespace hype::hjs {
     }  // namespace
 
     bool hjs_selftest() noexcept {
+        if (!hype::hjs::api::hjsapi_selftest()) return false;
         hcpp::u32 pass = 0;
         hcpp::u32 fail = 0;
         const hcpp::u32 total =
