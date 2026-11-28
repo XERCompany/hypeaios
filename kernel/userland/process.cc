@@ -94,6 +94,11 @@ namespace hype::userland {
             out[i++] = 0x48; out[i++] = 0xBB;
             const hcpp::u64 addr = user_shared_va;
             for (int b = 0; b < 8; ++b) out[i++] = static_cast<hcpp::u8>(addr >> (8 * b));
+            // channel_putc('U') — proof the proprietary service gate
+            // services ring3 requests, not just the close path.
+            out[i++] = 0xB2; out[i++] = 0x55;  // mov dl, 'U'
+            out[i++] = 0xB8; out[i++] = 2; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 2
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
             out[i++] = 0xC7; out[i++] = 0x03;
             for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_lo >> (8 * b));
             out[i++] = 0xC7; out[i++] = 0x43; out[i++] = 0x04;
