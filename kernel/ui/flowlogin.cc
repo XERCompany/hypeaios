@@ -54,7 +54,7 @@ namespace hype::ui::flowlogin {
         void refresh_method_label() noexcept {
             const char* hint = "";
             switch (method) {
-                case hello::HelloMethod::PinCode: hint = "method: PIN \xE2\x80\x94 digits, Enter"; break;
+                case hello::HelloMethod::PinCode: hint = "method: PIN \xE2\x80\x94 digits, Enter (Tab=method)"; break;
                 case hello::HelloMethod::Password: hint = "method: PASSWORD \xE2\x80\x94 type, Enter"; break;
                 case hello::HelloMethod::PasskeyFlash: hint = "method: PASSKEY FLASH \xE2\x80\x94 insert token, Enter"; break;
                 case hello::HelloMethod::BioSmart: hint = "method: BIOSMART \xE2\x80\x94 sensor, Enter"; break;
@@ -286,6 +286,14 @@ namespace hype::ui::flowlogin {
                     if (uid != 0 &&
                         hello::hello_enroll(uid, hello::HelloMethod::PinCode,
                                             secret.data(), secret.length())) {
+                        // Passkey flash enrolment: when the device token
+                        // secret exists the user can later sign in with
+                        // the flash key alone — enrol it right away.
+                        hcpp::u8 token[16] = {};
+                        if (hello::store::device_secret(token)) {
+                            (void)hello::hello_enroll(uid, hello::HelloMethod::PasskeyFlash,
+                                                      token, sizeof(token));
+                        }
                         set_user(uid, hcpp::StringView{reg_name, reg_len});
                         user_label.set_text(user_label_text);
                         serial::write_line("ui login register=created");
