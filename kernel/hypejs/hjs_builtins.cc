@@ -641,10 +641,254 @@ namespace hype::hjs {
             HjsNativeFn fn;
         };
 
+
+        // ---- higher-order array methods ---------------------------------------------------
+        // Callback-taking methods per ES: fn(element, index, array).
+        // Errors inside the callback propagate through ctx.
+
+        bool arr_cb_call(hjs_context& ctx, HjsValue fn, HjsValue elem,
+                         hcpp::u32 idx, HjsValue arr, HjsValue* out) noexcept {
+            HjsValue args[3];
+            args[0] = elem;
+            args[1] = HjsValue::number(static_cast<double>(idx));
+            args[2] = arr;
+            *out = call_value(ctx, fn, HjsValue::undefined(), args, 3);
+            return ctx.error[0] == '\0' && ctx.flow == 0;
+        }
+
+        HjsValue am_foreach(hjs_context& ctx, HjsValue self,
+                            const HjsValue* a, hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            if (arr == nullptr || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "forEach needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            const hcpp::u32 len = arr->len;
+            for (hcpp::u32 i = 0; i < len; ++i) {
+                HjsValue out;
+                if (!arr_cb_call(ctx, a[0], arr->items[i], i, arrv, &out)) {
+                    return HjsValue::undefined();
+                }
+            }
+            return HjsValue::undefined();
+        }
+
+        HjsValue am_map(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                        hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            HjsValue out = hjs_arr(ctx);
+            if (arr == nullptr || out.type != HJS_ARRAY || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "map needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            const hcpp::u32 len = arr->len;
+            for (hcpp::u32 i = 0; i < len; ++i) {
+                HjsValue r;
+                if (!arr_cb_call(ctx, a[0], arr->items[i], i, arrv, &r) ||
+                    !hjs_arr_push(ctx, out.u.arr, r)) {
+                    if (ctx.error[0] == '\0') {
+                        hjs_err(ctx, "Error", "arena exhausted");
+                    }
+                    return HjsValue::undefined();
+                }
+            }
+            return out;
+        }
+
+        HjsValue am_filter(hjs_context& ctx, HjsValue self,
+                           const HjsValue* a, hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            HjsValue out = hjs_arr(ctx);
+            if (arr == nullptr || out.type != HJS_ARRAY || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "filter needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            const hcpp::u32 len = arr->len;
+            for (hcpp::u32 i = 0; i < len; ++i) {
+                HjsValue r;
+                HjsValue elem = arr->items[i];
+                if (!arr_cb_call(ctx, a[0], elem, i, arrv, &r)) {
+                    return HjsValue::undefined();
+                }
+                if (hjs_truthy(r) && !hjs_arr_push(ctx, out.u.arr, elem)) {
+                    hjs_err(ctx, "Error", "arena exhausted");
+                    return HjsValue::undefined();
+                }
+            }
+            return out;
+        }
+
+        HjsValue am_reduce(hjs_context& ctx, HjsValue self,
+                           const HjsValue* a, hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            if (arr == nullptr || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "reduce needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue acc;
+            hcpp::u32 start = 0;
+            if (n >= 2) {
+                acc = a[1];
+            } else {
+                if (arr->len == 0) {
+                    hjs_err(ctx, "TypeError", "reduce of empty array");
+                    return HjsValue::undefined();
+                }
+                acc = arr->items[0];
+                start = 1;
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            for (hcpp::u32 i = start; i < arr->len; ++i) {
+                HjsValue args[4];
+                args[0] = acc;
+                args[1] = arr->items[i];
+                args[2] = HjsValue::number(static_cast<double>(i));
+                args[3] = arrv;
+                acc = call_value(ctx, a[0], HjsValue::undefined(), args, 4);
+                if (ctx.error[0] != '\0' || ctx.flow != 0) {
+                    return HjsValue::undefined();
+                }
+            }
+            return acc;
+        }
+
+        HjsValue am_find(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                         hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            if (arr == nullptr || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "find needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            const hcpp::u32 len = arr->len;
+            for (hcpp::u32 i = 0; i < len; ++i) {
+                HjsValue r;
+                if (!arr_cb_call(ctx, a[0], arr->items[i], i, arrv, &r)) {
+                    return HjsValue::undefined();
+                }
+                if (hjs_truthy(r)) {
+                    return arr->items[i];
+                }
+            }
+            return HjsValue::undefined();
+        }
+
+        HjsValue am_every_some(hjs_context& ctx, HjsValue self,
+                               const HjsValue* a, hcpp::u32 n,
+                               bool every) noexcept {
+            HjsArr* arr = self_arr(self);
+            if (arr == nullptr || n == 0 ||
+                (a[0].type != HJS_FUNCTION && a[0].type != HJS_NATIVE &&
+                 a[0].type != HJS_BOUND)) {
+                hjs_err(ctx, "TypeError", "every/some needs a function");
+                return HjsValue::undefined();
+            }
+            HjsValue arrv{};
+            arrv.type = HJS_ARRAY;
+            arrv.u.arr = arr;
+            const hcpp::u32 len = arr->len;
+            for (hcpp::u32 i = 0; i < len; ++i) {
+                HjsValue r;
+                if (!arr_cb_call(ctx, a[0], arr->items[i], i, arrv, &r)) {
+                    return HjsValue::undefined();
+                }
+                if (every && !hjs_truthy(r)) {
+                    return HjsValue::boolean(false);
+                }
+                if (!every && hjs_truthy(r)) {
+                    return HjsValue::boolean(true);
+                }
+            }
+            return HjsValue::boolean(every);
+        }
+
+        HjsValue am_every(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                          hcpp::u32 n) noexcept {
+            return am_every_some(ctx, self, a, n, true);
+        }
+
+        HjsValue am_some(hjs_context& ctx, HjsValue self, const HjsValue* a,
+                         hcpp::u32 n) noexcept {
+            return am_every_some(ctx, self, a, n, false);
+        }
+
+        HjsValue am_reverse(hjs_context& ctx, HjsValue self,
+                            const HjsValue*, hcpp::u32) noexcept {
+            HjsArr* arr = self_arr(self);
+            if (arr == nullptr) {
+                hjs_err(ctx, "TypeError", "reverse on non-array");
+                return HjsValue::undefined();
+            }
+            for (hcpp::u32 i = 0; i + 1 < arr->len - i; ++i) {
+                HjsValue t = arr->items[i];
+                arr->items[i] = arr->items[arr->len - 1 - i];
+                arr->items[arr->len - 1 - i] = t;
+            }
+            return self;
+        }
+
+        HjsValue am_concat(hjs_context& ctx, HjsValue self,
+                           const HjsValue* a, hcpp::u32 n) noexcept {
+            HjsArr* arr = self_arr(self);
+            HjsValue out = hjs_arr(ctx);
+            if (arr == nullptr || out.type != HJS_ARRAY) {
+                return HjsValue::undefined();
+            }
+            for (hcpp::u32 i = 0; i < arr->len; ++i) {
+                if (!hjs_arr_push(ctx, out.u.arr, arr->items[i])) {
+                    hjs_err(ctx, "Error", "arena exhausted");
+                    return HjsValue::undefined();
+                }
+            }
+            for (hcpp::u32 k = 0; k < n; ++k) {
+                if (a[k].type == HJS_ARRAY) {
+                    for (hcpp::u32 i = 0; i < a[k].u.arr->len; ++i) {
+                        if (!hjs_arr_push(ctx, out.u.arr,
+                                          a[k].u.arr->items[i])) {
+                            hjs_err(ctx, "Error", "arena exhausted");
+                            return HjsValue::undefined();
+                        }
+                    }
+                } else if (!hjs_arr_push(ctx, out.u.arr, a[k])) {
+                    hjs_err(ctx, "Error", "arena exhausted");
+                    return HjsValue::undefined();
+                }
+            }
+            return out;
+        }
+
         constexpr ArrMethod k_arr_methods[] = {
-            {"push", am_push},   {"pop", am_pop},
-            {"join", am_join},   {"indexOf", am_indexof},
-            {"slice", am_slice}, {"shift", am_shift},
+            {"push", am_push},     {"pop", am_pop},
+            {"join", am_join},     {"indexOf", am_indexof},
+            {"slice", am_slice},   {"shift", am_shift},
+            {"forEach", am_foreach}, {"map", am_map},
+            {"filter", am_filter}, {"reduce", am_reduce},
+            {"find", am_find},     {"every", am_every},
+            {"some", am_some},     {"reverse", am_reverse},
+            {"concat", am_concat},
         };
 
         // ---- string bound methods ------------------------------------------------------------
