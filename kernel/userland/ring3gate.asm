@@ -92,8 +92,9 @@ hype_gate240:
     push rbx
     mov r14, rsp
     and rsp, -16
-    mov edi, eax
-    mov esi, edx
+    mov edi, eax    ; op (32-bit)
+    mov rsi, rdx    ; arg1: FULL 64-bit (user pointers exceed u32)
+    mov rdx, rcx    ; arg2: full 64-bit
     call hype_gate_service
     mov rsp, r14
     pop rbx

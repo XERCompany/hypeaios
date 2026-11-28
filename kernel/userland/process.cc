@@ -248,6 +248,13 @@ namespace hype::userland {
             for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_lo >> (8 * b));
             out[i++] = 0xC7; out[i++] = 0x43; out[i++] = 0x04;
             for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_hi >> (8 * b));
+            // channel_write(rbx, 8) — emits the magic as a console
+            // string; rax (bytes written) is checked kernel-side.
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0xDA;  // mov rdx, rbx
+            out[i++] = 0xB9; out[i++] = 8; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov ecx, 8
+            out[i++] = 0xB8; out[i++] = 6; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 6
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x20;  // mov [rbx+32], rax
             out[i++] = 0xB8; out[i++] = 1; out[i++] = 0; out[i++] = 0; out[i++] = 0;
             out[i++] = 0xCD; out[i++] = 0xF0;
             out[i++] = 0xEB; out[i++] = 0xFE;
@@ -322,6 +329,7 @@ namespace hype::userland {
         Process* p = process_find(pid);
         bool magic = false;
         bool irqspin = false;
+        bool write_ok = false;
         if (p != nullptr && p->shared_phys != 0) {
             const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
             magic = s[0] == 0x48595045 && s[1] == 0x47415445 && s[2] != 0;
@@ -331,6 +339,7 @@ namespace hype::userland {
             hcpp::u64 start_ns = s[4] | (static_cast<hcpp::u64>(s[5]) << 32);
             hcpp::u64 end_ns = s[6] | (static_cast<hcpp::u64>(s[7]) << 32);
             irqspin = end_ns > start_ns && end_ns - start_ns >= 25000000ull;
+            write_ok = s[8] == 8;  // channel_write returned the full byte count
         }
         bool magic2 = true;
         if (concurrent) {
@@ -347,7 +356,7 @@ namespace hype::userland {
             if (concurrent) cleaned = process_destroy(pid2) && cleaned;
             cleaned = cleaned && process_count() == 0;
         }
-        const bool ok = ran && magic && irqspin && cleaned && dotter_ok != 0 &&
+        const bool ok = ran && magic && irqspin && write_ok && cleaned && dotter_ok != 0 &&
                         (!concurrent || magic2);
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
@@ -355,6 +364,8 @@ namespace hype::userland {
         serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
+        serial::write(" svc-write=");
+        serial::write(write_ok ? "ok" : "fail");
         serial::write(" multiproc=");
         serial::write(concurrent && magic2 ? "ok" : (concurrent ? "partial" : "skip"));
         serial::write(" preempt=");
