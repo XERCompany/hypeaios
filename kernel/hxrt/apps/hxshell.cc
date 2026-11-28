@@ -18,6 +18,7 @@
 #include "kernel/font/hypefont.h"
 #include "kernel/font/hypetext.h"
 #include "kernel/hypejs/hjs.h"
+#include "kernel/hypejs/hjsapi.h"
 #include "kernel/input/scancode.h"
 #include "kernel/log/kring.h"
 #include "kernel/memory/heap.h"
@@ -1281,18 +1282,52 @@ namespace hype::hxrt {
                 emit("usage: js <code>", st_err);
                 return;
             }
-            hype::hjs::hjs_context* ctx = hype::hjs::hjs_create();
-            if (ctx == nullptr) {
+            // Embedder-API path: parse-only validation first, then eval in
+            // a managed Context/Scope — the same shape hxrt embedders use.
+            const hype::hjs::api::Checker::Report check =
+                hype::hjs::api::Checker::syntax_check(arg);
+            if (!check.syntax_ok) {
+                LBuf b;
+                b.s("js: syntax: ");
+                b.s(check.error);
+                emit(b, st_err);
+                return;
+            }
+            hype::hjs::api::Context ctx;
+            if (!ctx.valid()) {
                 emit("js: arena alloc failed", st_err);
                 return;
             }
-            hype::hjs::hjs_set_output(ctx, &js_out, nullptr);
-            const hype::hjs::HjsResult r =
-                hype::hjs::hjs_eval(ctx, arg);
+            hype::hjs::hjs_set_output(ctx.raw(), &js_out, nullptr);
+            hype::hjs::api::Scope scope;
+            bool ok = false;
+            hype::hjs::api::Value v = ctx.eval(arg, scope, &ok);
             serial::write("hjs eval=");
-            serial::write_line(r.ok ? "ok" : "fail");
-            js_finish(ctx, r);
-            hype::hjs::hjs_destroy(ctx);
+            serial::write_line(ok ? "ok" : "fail");
+            if (ok) {
+                if (!v.is_undefined()) {
+                    char text[160];
+                    hjs_to_string_buf(ctx.raw(), v.raw(), text, sizeof(text));
+                    LBuf b;
+                    b.s("=> ");
+                    b.s(text);
+                    emit(b, st_ok);
+                }
+            } else {
+                LBuf b;
+                b.s("js: ");
+                b.s(ctx.raw()->error);
+                emit(b, st_err);
+            }
+            LBuf b;
+            b.s("[hjs steps=");
+            b.dec(hype::hjs::hjs_steps_used(ctx.raw()));
+            b.s(" arena=");
+            b.dec(ctx.heap().used_bytes() / 1024);
+            b.s("K handles=");
+            b.dec(scope.handle_count());
+            b.s("]");
+            emit(b, st_dim);
         }
 
         void cmd_run(const char* arg) noexcept {
