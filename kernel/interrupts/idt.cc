@@ -101,6 +101,12 @@ namespace hype::interrupts {
             panic_exception(*regs);
         }
     }
+    void idt_gate_override(hcpp::u8 vector, hcpp::uintptr_t handler, hcpp::u8 type_attributes) noexcept {
+        entries[vector] = {
+            static_cast<hcpp::u16>(handler),       0x18, 0, type_attributes,
+            static_cast<hcpp::u16>(handler >> 16), static_cast<hcpp::u32>(handler >> 32), 0};
+    }
+
     bool idt_vector_register(hcpp::u8 vector, kernel::IrqHandler handler, void* context) noexcept {
         if (vector < 48 || handler == nullptr) return false;
         vector_entries[vector] = {handler, context};

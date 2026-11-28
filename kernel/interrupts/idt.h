@@ -29,6 +29,10 @@ namespace hype::interrupts {
     // covers the 16 legacy lines on vectors 32..47). The handler gets
     // the vector number as its irq argument; a LAPIC EOI is sent after
     // the handler returns. Registration fails for vectors < 48.
+    // Replaces a gate with a custom stub/type (e.g. DPL3 user-accessible
+    // trap gates). Used by the proprietary HypeAI service gate — the
+    // generic stubs are ring0-only interrupt gates.
+    void idt_gate_override(hcpp::u8 vector, hcpp::uintptr_t handler, hcpp::u8 type_attributes) noexcept;
     bool idt_vector_register(hcpp::u8 vector, kernel::IrqHandler handler, void* context) noexcept;
     void idt_vector_unregister(hcpp::u8 vector) noexcept;
     void pit_initialize(hcpp::u32 frequency) noexcept;
