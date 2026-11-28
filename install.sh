@@ -16,7 +16,7 @@ if command -v apt-get >/dev/null 2>&1; then
     sudo apt-get update
     sudo apt-get install -y \
         build-essential clang lld llvm nasm mtools xorriso \
-        qemu-system-x86 ovmf python3 efitools sbsigntool zip
+        qemu-system-x86 websockify novnc ovmf python3 efitools sbsigntool zip
 else
     log "apt not found — install these packages manually:"
     echo "  Fedora: clang lld llvm nasm mtools xorriso qemu-system-x86 edk2-ovmf python3"
