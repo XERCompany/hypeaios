@@ -254,6 +254,14 @@ namespace hype::hjs {
             {"var fi=Object.create({inh:1});fi.own=2;var s2='';for(var k2 in fi){s2+=k2;}s2.length", CK_NUM, 6, nullptr},
             {"var fi2=Object.create({dup:1});fi2.dup=9;var c=0;for(var k3 in fi2){c++;}c", CK_NUM, 1, nullptr},
             {"var nn=0;for(var z in null){nn=1;}nn", CK_NUM, 0, nullptr},
+            // new + instanceof + constructor prototypes
+            {"function C(){this.x=7;}var i=new C();i.x", CK_NUM, 7, nullptr},
+            {"function C2(){this.x=1;}var i2=new C2();i2 instanceof C2", CK_NUM, 1, nullptr},
+            {"function C3(){}function D3(){}var i3=new C3();i3 instanceof D3?1:0", CK_NUM, 0, nullptr},
+            {"function C4(){}C4.prototype={tag:9};var i4=new C4();i4.tag", CK_NUM, 9, nullptr},
+            {"function C5(){this.a=1;}var i5=new C5();i5.constructor===C5?1:0", CK_NUM, 1, nullptr},
+            {"function CN(){}5 instanceof CN?1:0", CK_NUM, 0, nullptr},
+            {"function P(){}function CH(){}CH.prototype=new P();var ci=new CH();ci instanceof P", CK_NUM, 1, nullptr},
             // arithmetic + precedence + doubles
             {"1 + 2 * 3", CK_NUM, 7, nullptr},
             {"10 / 4", CK_NUM, 2.5, nullptr},

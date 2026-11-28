@@ -38,6 +38,25 @@ namespace hype::hjs {
         // declared in hjs_int.h — they map a property name to the bound
         // native implementing it.
 
+        // Lazily materialize F.prototype: a plain object whose
+        // constructor back-reference is F itself (ES semantics).
+        HjsObj* fn_prototype(hjs_context& ctx, HjsValue fv) noexcept {
+            if (fv.type != HJS_FUNCTION) {
+                return nullptr;
+            }
+            HjsFunc* f = fv.u.fn;
+            if (f->proto_obj != nullptr) {
+                return f->proto_obj;
+            }
+            HjsValue po = hjs_obj(ctx);
+            if (po.type != HJS_OBJECT) {
+                return nullptr;
+            }
+            f->proto_obj = po.u.obj;
+            (void)obj_set(ctx, po.u.obj, "constructor", 11, fv);
+            return f->proto_obj;
+        }
+
         HjsValue get_prop(hjs_context& ctx, HjsValue base, const char* key,
                           hcpp::u32 kn) noexcept {
             switch (base.type) {
@@ -73,8 +92,25 @@ namespace hype::hjs {
                                ": cannot read property of null/undefined",
                                key, kn);
                     return undef();
+                case HJS_FUNCTION: {
+                    if (str_eqz(key, kn, "prototype")) {
+                        HjsObj* po = fn_prototype(ctx, base);
+                        if (po == nullptr) {
+                            return undef();
+                        }
+                        HjsValue v{};
+                        v.type = HJS_OBJECT;
+                        v.u.obj = po;
+                        return v;
+                    }
+                    if (str_eqz(key, kn, "name")) {
+                        return hjs_str(ctx, base.u.fn->name,
+                                       base.u.fn->name_len);
+                    }
+                    return undef();
+                }
                 default:
-                    return undef();  // numbers/bools/functions: no props
+                    return undef();  // numbers/bools: no props
             }
         }
 
@@ -172,6 +208,12 @@ namespace hype::hjs {
                     }
                     hjs_err(ctx, "RangeError", "bad array length");
                     return false;
+                }
+                if (o.type == HJS_FUNCTION &&
+                    str_eqz(target->s, target->sn, "prototype") &&
+                    v.type == HJS_OBJECT) {
+                    o.u.fn->proto_obj = v.u.obj;
+                    return true;
                 }
                 hjs_err(ctx, "TypeError",
                         "cannot set property on non-object");
@@ -503,10 +545,28 @@ namespace hype::hjs {
                     hjs_err(ctx, "TypeError", "'in' needs object right side");
                     return undef();
                 }
-                case TK_INSTANCEOF:
-                    hjs_err(ctx, "TypeError",
-                            "instanceof unsupported (no prototypes)");
-                    return undef();
+                case TK_INSTANCEOF: {
+                    // Walk the left operand's proto chain looking for
+                    // the right operand's .prototype object identity.
+                    if (r.type != HJS_FUNCTION) {
+                        hjs_err(ctx, "TypeError",
+                                "instanceof right side is not a function");
+                        return undef();
+                    }
+                    HjsObj* want = fn_prototype(ctx, r);
+                    if (want == nullptr || l.type != HJS_OBJECT) {
+                        return HjsValue::boolean(false);
+                    }
+                    hcpp::u32 depth = 0;
+                    for (HjsObj* o = l.u.obj->proto;
+                         o != nullptr && depth < hjs_proto_depth_max;
+                         o = o->proto, ++depth) {
+                        if (o == want) {
+                            return HjsValue::boolean(true);
+                        }
+                    }
+                    return HjsValue::boolean(false);
+                }
                 default:
                     hjs_err(ctx, "Error", "bad binary op");
                     return undef();
@@ -738,6 +798,7 @@ namespace hype::hjs {
                 f->param_count = n->icount;
                 f->body = n->a;
                 f->env = env;
+                f->proto_obj = nullptr;
                 HjsValue v{};
                 v.type = HJS_FUNCTION;
                 v.u.fn = f;
@@ -966,12 +1027,16 @@ namespace hype::hjs {
                     return undef();
                 }
                 if (n->aux != 0) {
-                    // `new F(...)`: fresh object becomes `this`; an
-                    // object return wins over it (constructor pattern).
+                    // `new F(...)`: fresh object becomes `this` and its
+                    // proto is F.prototype; an object return wins over
+                    // it (constructor pattern).
                     HjsValue fresh = hjs_obj(ctx);
                     if (fresh.type != HJS_OBJECT) {
                         hjs_err(ctx, "Error", "arena exhausted");
                         return undef();
+                    }
+                    if (fn.type == HJS_FUNCTION) {
+                        fresh.u.obj->proto = fn_prototype(ctx, fn);
                     }
                     HjsValue r =
                         call_value(ctx, fn, fresh, argv, argc);
