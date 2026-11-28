@@ -1,8 +1,8 @@
 // Embedded HXER userland C++ program - generated from
 // kernel/userland/programs/hxercpp.cc (hcpp userland, clang++ freestanding)
 // linked flat via hxercpp_shim.asm + hxercpp_link.ld by
-// tools/build_hxercpp.sh. Regenerate and re-paste when the program
-// changes, same embedding contract as hxerhello.
+// tools/build_hxer_program.sh. Regenerate and re-paste when the
+// program changes, same embedding contract as hxerhello.
 
 #include "kernel/userland/hxercpp.h"
 
