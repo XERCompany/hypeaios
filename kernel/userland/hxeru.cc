@@ -3,6 +3,7 @@
 
 #include "kernel/serial.hpp"
 #include "kernel/userland/hxercpp.h"
+#include "kernel/userland/hxercppb.h"
 #include "kernel/userland/hxerhello.h"
 #include "kernel/userland/process.h"
 
@@ -80,10 +81,27 @@ namespace hype::userland {
             }
             cpp_ok = cpp_ok && process_destroy(pid2);
         }
+        // Second compiled program: distinct hcpp source, distinct
+        // proofs, same pipeline - proves the toolchain is general,
+        // not a single hardcoded binary.
+        bool cppb_ok = false;
+        const hcpp::u32 pid3 = process_create_hxeru(hxercppb_image, hxercppb_image_size);
+        if (pid3 != 0) {
+            const hcpp::u32 rc3 = process_execute_threaded(pid3);
+            Process* r = process_find(pid3);
+            if (rc3 == 1 && r != nullptr && r->shared_phys != 0) {
+                const auto* s3 = reinterpret_cast<const hcpp::u32*>(r->shared_phys);
+                cppb_ok = s3[0] == 0x58504342 && s3[1] == 0x48454150 &&
+                          s3[2] == 1 && s3[3] == 0x4F424A21;
+            }
+            cppb_ok = cppb_ok && process_destroy(pid3);
+        }
         serial::write(" cpp=");
         serial::write(cpp_ok ? "ok" : "fail");
-        serial::write(ok && cpp_ok ? "\r\n" : " cleanup=fail\r\n");
-        return ok && cpp_ok;
+        serial::write(" cppb=");
+        serial::write(cppb_ok ? "ok" : "fail");
+        serial::write(ok && cpp_ok && cppb_ok ? "\r\n" : " cleanup=fail\r\n");
+        return ok && cpp_ok && cppb_ok;
     }
 
 }  // namespace hype::userland
