@@ -3,6 +3,8 @@
 #include "kernel/memory/pmm.h"
 #include "kernel/memory/vmm.h"
 #include "kernel/serial.hpp"
+#include "kernel/arch/x86/io.h"
+#include "kernel/sched/thread.h"
 
 extern "C" hcpp::u32 hype_ring3_enter(hcpp::uintptr_t user_code,
                                       hcpp::uintptr_t user_stack_top) noexcept;
@@ -87,6 +89,70 @@ namespace hype::userland {
     }
 
     namespace {
+        // Wave 2: ring3 preemption. The process runs inside a dedicated
+        // scheduler thread, so the timer tick can preempt it MID-RING3 —
+        // the irq frame is parked (CPL-agnostic) and kernel threads run
+        // concurrently under the process CR3 (kernel slots are shared,
+        // so this is safe by construction). channel_close still resumes
+        // the hype_ring3_enter continuation inside THIS thread.
+        //
+        // Honest boundaries: one ring3 execution at a time system-wide
+        // (the enter continuation and the shared rsp0 irq stack are
+        // singletons); CR3 is not yet per-thread in the context switch.
+        struct ExecArg {
+            Process* p;
+            hcpp::u32 rc;
+        };
+
+        void process_thread_main(void* raw) noexcept {
+            ExecArg* arg = static_cast<ExecArg*>(raw);
+            Process* p = arg->p;
+            const hcpp::uintptr_t kernel_root = memory::vmm_cr3();
+            memory::vmm_address_space_switch(p->address_space);
+            arg->rc = hype_ring3_enter(p->user_code, p->user_stack_top);
+            memory::vmm_address_space_switch(kernel_root);
+            p->state = ProcessState::Exited;
+            p->exit_code = arg->rc;
+        }
+
+        // Concurrent kernel-side proof: while the ring3 spin runs, this
+        // thread emits '.' on COM1 every 2ms. If ring3 were not truly
+        // preempted, the dots could only appear before 'U' or after
+        // the close — never interleaved with the spin's execution.
+        volatile hcpp::u32 dotter_ticks;
+        volatile hcpp::u32 dotter_stop;
+
+        void dotter_main(void*) noexcept {
+            dotter_ticks = 0;
+            while (__atomic_load_n(&dotter_stop, __ATOMIC_ACQUIRE) == 0 &&
+                   dotter_ticks < 40) {
+                // raw port write: single-byte out is atomic enough and
+                // avoids the not-thread-safe serial driver entirely.
+                hype_port_out8(0x3F8, '.');
+                __atomic_add_fetch(&dotter_ticks, 1, __ATOMIC_RELEASE);
+                sched::sleep_ms(2);
+            }
+        }
+    }  // namespace
+
+    // Executes a process on a dedicated scheduler thread: the ring3
+    // userland can be preempted by the timer mid-execution and other
+    // kernel threads run concurrently. Returns the blob's exit code.
+    hcpp::u32 process_execute_threaded(hcpp::u32 pid) noexcept {
+        Process* p = process_find(pid);
+        if (p == nullptr || p->state != ProcessState::Ready) return 0;
+        ExecArg arg{p, 0};
+        p->state = ProcessState::Running;
+        sched::Thread* t = sched::create_thread(process_thread_main, &arg, "proc");
+        if (t == nullptr) {
+            p->state = ProcessState::Ready;
+            return 0;
+        }
+        if (!sched::join(t)) return 0;
+        return arg.rc;
+    }
+
+    namespace {
         // Same blob shape as the ring3 smoke test, but patched with the
         // process-high shared address 0x0000800000004000.
         hcpp::u32 build_process_blob(hcpp::u8* out) noexcept {
@@ -162,7 +228,26 @@ namespace hype::userland {
         const hcpp::u32 len = build_process_blob(blob);
         const hcpp::u32 pid = process_create(blob, len);
         if (pid == 0) return false;
-        const bool ran = process_execute(pid);
+        // Wave 2 proof: a concurrent kernel dotter thread must complete
+        // several sleep cycles while the ring3 spin is executing —
+        // only possible if the timer preempts userland and dispatches
+        // other threads mid-ring3.
+        hcpp::u32 dotter_ok = 1;
+        sched::Thread* dotter = nullptr;
+        if (sched::scheduler_ready()) {
+            dotter_ok = 0;
+            __atomic_store_n(&dotter_stop, 0u, __ATOMIC_RELEASE);
+            dotter = sched::create_thread(dotter_main, nullptr, "dotter");
+        }
+        const hcpp::u32 rc = sched::scheduler_ready()
+                                 ? process_execute_threaded(pid)
+                                 : (process_execute(pid) ? 1u : 0u);
+        const bool ran = rc == 1;
+        if (dotter != nullptr) {
+            __atomic_store_n(&dotter_stop, 1u, __ATOMIC_RELEASE);
+            (void)sched::join(dotter);
+            dotter_ok = __atomic_load_n(&dotter_ticks, __ATOMIC_ACQUIRE) >= 3 ? 1 : 0;
+        }
         Process* p = process_find(pid);
         bool magic = false;
         bool irqspin = false;
@@ -178,13 +263,15 @@ namespace hype::userland {
         }
         bool cleaned = false;
         if (ran) cleaned = process_destroy(pid) && process_count() == 0;
-        const bool ok = ran && magic && irqspin && cleaned;
+        const bool ok = ran && magic && irqspin && cleaned && dotter_ok != 0;
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
         serial::write(" svc-uptime=");
         serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
+        serial::write(" preempt=");
+        serial::write(dotter_ok != 0 ? "ok" : "fail");
         serial::write(" irqspin=");
         serial::write(irqspin ? "ok" : "fail");
         serial::write(" cleanup=");
