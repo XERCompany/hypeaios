@@ -19,4 +19,11 @@ namespace hype::memory {
     bool vmm_unmap_page(hcpp::uintptr_t virtual_address) noexcept;
     bool vmm_selftest() noexcept;
 
+    // Per-process address spaces (processes wave, step 1): shallow clone
+    // of the kernel root, CR3 switch, destroy. See vmm.cc notes.
+    hcpp::uintptr_t vmm_address_space_create() noexcept;
+    void vmm_address_space_destroy(hcpp::uintptr_t root) noexcept;
+    void vmm_address_space_switch(hcpp::uintptr_t root) noexcept;
+    bool vmm_address_space_selftest() noexcept;
+
 }  // namespace hype::memory

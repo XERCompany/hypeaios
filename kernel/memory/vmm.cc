@@ -134,7 +134,53 @@ namespace hype::memory {
         const bool ok = *value == 0x48595045494D4D56ull && vmm_translate(test_virtual) == physical;
         const bool unmapped = vmm_unmap_page(test_virtual);
         const bool freed = pmm_free_page(physical);
+        if (!vmm_address_space_selftest()) return false;
         return ok && unmapped && freed && vmm_translate(test_virtual) == 0;
+    }
+
+    // Per-process address spaces (processes wave, step 1). A fresh space
+    // shallow-copies every present PML4 slot of the kernel root — kernel
+    // text/identity/huge mappings stay shared (a true higher-half split
+    // is a later milestone). Slots can then be replaced per process for
+    // user mappings; destroying a space frees only the root page itself
+    // because lower tables are shared with the kernel for now.
+    hcpp::uintptr_t vmm_address_space_create() noexcept {
+        if (!initialized) return 0;
+        const hcpp::uintptr_t root = allocate_table();
+        if (root == 0) return 0;
+        const hcpp::u64* kernel_root = table(current_cr3);
+        hcpp::u64* target = table(root);
+        for (hcpp::size_t i = 0; i < 512; ++i) target[i] = kernel_root[i];
+        return root;
+    }
+
+    void vmm_address_space_destroy(hcpp::uintptr_t root) noexcept {
+        if (root == 0 || root == current_cr3) return;
+        (void)pmm_free_pages(root, 1);
+    }
+
+    void vmm_address_space_switch(hcpp::uintptr_t root) noexcept {
+        if (root == 0) return;
+        hype_cpu_write_cr3(root);
+    }
+
+    bool vmm_address_space_selftest() noexcept {
+        if (!initialized) return false;
+        const hcpp::uintptr_t before = hype_cpu_read_cr3() & entry_address_mask;
+        const hcpp::uintptr_t space = vmm_address_space_create();
+        if (space == 0) return false;
+        // Kernel mappings must resolve identically through the clone.
+        const hcpp::u64* kernel_root = table(before);
+        const hcpp::u64* clone = table(space);
+        bool same = true;
+        for (hcpp::size_t i = 0; i < 512; ++i)
+            if (clone[i] != kernel_root[i]) same = false;
+        vmm_address_space_switch(space);
+        const bool active = (hype_cpu_read_cr3() & entry_address_mask) == space;
+        vmm_address_space_switch(before);
+        const bool back = (hype_cpu_read_cr3() & entry_address_mask) == before;
+        vmm_address_space_destroy(space);
+        return same && active && back;
     }
 
 }  // namespace hype::memory
