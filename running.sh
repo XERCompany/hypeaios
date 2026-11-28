@@ -11,6 +11,15 @@
 set -e
 cd "$(dirname "$0")"
 
+# KVM acceleration when available: without it qemu falls back to pure
+# emulation (TCG), which makes a 1080p software-rendered desktop crawl
+# and starves input handling. On hosts without /dev/kvm we silently
+# keep the emulation fallback.
+KVM_ARG=""
+if [ -w /dev/kvm ]; then
+    KVM_ARG="-enable-kvm"
+fi
+
 IMG=build/hypeai-os.img
 
 if [ ! -f "$IMG" ]; then
@@ -35,7 +44,7 @@ find_ovmf() {
 
 case "$MODE" in
     bios)
-        qemu-system-x86_64 -drive format=raw,file="$IMG" \
+        qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
             -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
             -device sb16,audiodev=snd0 -device adlib,audiodev=snd0 \
             -device AC97,audiodev=snd0 \
@@ -47,12 +56,12 @@ case "$MODE" in
             echo "running: OVMF firmware not found - run ./install.sh first" >&2
             exit 1
         }
-        qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
+        qemu-system-x86_64 $KVM_ARG -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
             -drive format=raw,file="$IMG" \
             -serial stdio -display none -no-reboot
         ;;
     display)
-        qemu-system-x86_64 -drive format=raw,file="$IMG" \
+        qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
             -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
             -serial stdio -no-reboot
         ;;

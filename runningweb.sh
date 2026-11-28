@@ -13,6 +13,15 @@
 set -e
 cd "$(dirname "$0")"
 
+# KVM acceleration when available: without it qemu falls back to pure
+# emulation (TCG), which makes a 1080p software-rendered desktop crawl
+# and starves input handling. On hosts without /dev/kvm we silently
+# keep the emulation fallback.
+KVM_ARG=""
+if [ -w /dev/kvm ]; then
+    KVM_ARG="-enable-kvm"
+fi
+
 IMG=build/hypeai-os.img
 
 # Always go through make: the mtime heuristic misses git pulls (only
@@ -112,12 +121,12 @@ cp "$IMG" "$BOOT_IMG"
 start_qemu() {
     case "$MODE" in
         bios)
-            qemu-system-x86_64 -drive format=raw,file="$BOOT_IMG" \
+            qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$BOOT_IMG" \
                 $qemu_common -serial file:build/serial-web.log \
                 -display none 2>"$QLOG" &
             ;;
         uefi)
-            qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
+            qemu-system-x86_64 $KVM_ARG -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
                 -drive format=raw,file="$BOOT_IMG" \
                 $qemu_common -serial file:build/serial-web.log \
                 -display none 2>"$QLOG" &
