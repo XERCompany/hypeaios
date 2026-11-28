@@ -92,6 +92,10 @@ hype_gate240:
     push rdx
     push rcx
     push rbx
+    push r11
+    push r10
+    push r9
+    push r8
     mov r14, rsp
     and rsp, -16
     mov edi, eax    ; op (32-bit)
@@ -99,6 +103,10 @@ hype_gate240:
     mov rdx, rcx    ; arg2: full 64-bit
     call hype_gate_service
     mov rsp, r14
+    pop r8
+    pop r9
+    pop r10
+    pop r11
     pop rbx
     pop rcx
     pop rdx
