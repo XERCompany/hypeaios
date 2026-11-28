@@ -29,8 +29,8 @@ CC_SOURCES := $(shell find hcpp kernel -name '*.cc' 2>/dev/null | sort)
 CC_OBJECTS := $(patsubst %.cc,$(BUILD)/%.o,$(CC_SOURCES))
 C_SOURCES := $(shell find third_party -name '*.c' 2>/dev/null | sort)
 C_OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(C_SOURCES))
-ASM_SOURCES := $(shell find kernel -name '*.asm' ! -path 'kernel/entry.asm' 2>/dev/null | sort)
-ASM_OBJECTS := $(patsubst %.asm,$(BUILD)/%.o,$(ASM_SOURCES))
+ASM_SOURCES := $(shell find kernel \( -name '*.asm' -o -name '*.S' \) ! -path 'kernel/entry.asm' 2>/dev/null | sort)
+ASM_OBJECTS := $(patsubst %.asm,$(BUILD)/%.o,$(patsubst %.S,$(BUILD)/%.o,$(ASM_SOURCES)))
 FONT_OBJECTS := $(BUILD)/fonts/hypeai-8x16_hpf.o
 KERNEL_OBJECTS := $(BUILD)/entry.o $(CC_OBJECTS) $(C_OBJECTS) $(ASM_OBJECTS) $(FONT_OBJECTS)
 KERNEL_HEADERS := $(shell find hcpp kernel third_party -name '*.hpp' -o -name '*.h' 2>/dev/null)
@@ -38,7 +38,15 @@ KERNEL_HEADERS := $(shell find hcpp kernel third_party -name '*.hpp' -o -name '*
 PYTHON ?= python3
 FONT_ASSETS := $(BUILD)/fonts/hypeai-8x16_hpf.cc
 
-.PHONY: all clean run test iso vdi usb
+# UEFI loader (BOOTX64.EFI): freestanding C++ compiled to COFF and linked
+# by lld-link as an EFI application. No gnu-efi needed.
+UEFI_CXXFLAGS := --target=x86_64-pc-windows-msvc -std=c++20 -Os \
+	-ffreestanding -fno-exceptions -fno-rtti -fno-stack-protector \
+	-fshort-wchar -mno-red-zone -m64 -Wall -Wextra -I.
+LLD_LINK ?= lld-link
+OVMF ?= C:/Program Files/qemu/share/edk2-x86_64-code.fd
+
+.PHONY: all clean run test iso vdi usb uefi run-uefi
 
 all: $(BUILD)/hypeai-os.img $(FONT_ASSETS)
 
@@ -55,6 +63,10 @@ $(BUILD)/entry.o: kernel/entry.asm | $(BUILD)
 	$(NASM) -f elf64 $< -o $@
 
 $(BUILD)/%.o: %.asm | $(BUILD)
+	mkdir -p $(dir $@)
+	$(NASM) -f elf64 $< -o $@
+
+$(BUILD)/%.o: %.S | $(BUILD)
 	mkdir -p $(dir $@)
 	$(NASM) -f elf64 $< -o $@
 
@@ -83,7 +95,10 @@ $(BUILD)/kernel.bin: $(KERNEL_OBJECTS) kernel/linker.ld
 PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/Montserrat.ttf \
 	$(wildcard payload/wallpapers/*.png payload/help/*.txt payload/fonts/* payload/music/*.mp3)
 
-$(BUILD)/hypeai-os.img: $(BUILD)/stage1.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin tools/mkimage.py $(PAYLOAD_FILES)
+# One hybrid image: stage1/stage2 BIOS boot + hybrid MBR/GPT + FAT32 ESP
+# (BOOTX64.EFI) for UEFI + HYPEDATA blob. Boots BIOS/CSM and UEFI alike.
+$(BUILD)/hypeai-os.img: $(BUILD)/stage1.bin $(BUILD)/stage2.bin $(BUILD)/kernel.bin \
+		$(BUILD)/uefi/BOOTX64.EFI tools/mkimage.py $(PAYLOAD_FILES)
 	python3 tools/mkimage.py
 
 run: all
@@ -98,6 +113,26 @@ $(BUILD)/hypeai-os.iso: $(BUILD)/hypeai-os.img tools/mkiso.py $(BUILD)/version_g
 	python3 tools/mkiso.py
 
 iso: $(BUILD)/hypeai-os.iso
+
+$(BUILD)/uefi/bootx64.o: boot/uefi/bootx64.cc boot/uefi/efi.hpp kernel/boot_info.hpp | $(BUILD)
+	mkdir -p $(dir $@)
+	$(CXX) $(UEFI_CXXFLAGS) -c $< -o $@
+
+$(BUILD)/uefi/BOOTX64.EFI: $(BUILD)/uefi/bootx64.o
+	$(LLD_LINK) -subsystem:efi_application -entry:efi_main -nodefaultlib -out:$@ $<
+
+# Kept as an alias: the hybrid image already carries the GPT + FAT32 ESP
+# (EFI/BOOT/BOOTX64.EFI + EFI/HYPEAI/KERNEL.BIN) and boots UEFI as-is.
+uefi: $(BUILD)/hypeai-os.img
+	@echo "build/hypeai-os.img is hybrid: boots BIOS/CSM and UEFI (Secure Boot off)."
+
+# On Windows QEMU cannot open images under the Cyrillic repo path — copy
+# the image to an ASCII path first (see docs/wiki/build-and-run.md), and
+# -bios does not work there, so OVMF goes on a pflash drive.
+run-uefi: $(BUILD)/hypeai-os.img
+	qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$(OVMF)" \
+		-drive format=raw,file=$(BUILD)/hypeai-os.img \
+		-serial stdio -display none -no-reboot
 
 $(BUILD)/hypeai-os.vdi: $(BUILD)/hypeai-os.img
 	@if command -v VBoxManage >/dev/null 2>&1; then \
@@ -117,7 +152,10 @@ usb: all
 	@echo "  Windows: Rufus -> select image -> 'DD Image' mode -> START"
 	@echo "          or balenaEtcher -> Flash from file -> hypeai-os.img"
 	@echo "  Linux:   dd if=build/hypeai-os.img of=/dev/sdX bs=4M status=progress conv=fsync"
-	@echo "Boot the stick with BIOS/CSM (Legacy) mode enabled - UEFI-only is unsupported."
+	@echo "ONE image for everything: it boots BIOS/CSM (Legacy) and UEFI alike."
+	@echo "UEFI machines need Secure Boot off - the loader is unsigned."
+	@echo "Windows will show a ~64MB FAT32 partition on the stick: that is the"
+	@echo "ESP half of the hybrid image (normal - do not format it)."
 
 test: all
 	./tools/test-qemu.sh

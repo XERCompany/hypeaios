@@ -1,6 +1,8 @@
 #include "kernel/interrupts/idt.h"
 
+#include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/cpu.h"
+#include "kernel/arch/x86/smp.h"
 #include "kernel/arch/x86/io.h"
 #include "kernel/functionemitkeys.h"
 #include "kernel/input/keyring.h"
@@ -8,6 +10,8 @@
 #include "kernel/input/scancode.h"
 #include "kernel/irq.h"
 #include "kernel/panic.h"
+#include "kernel/sched/thread.h"
+#include "kernel/sched/watchdog.h"
 #include "kernel/serial.hpp"
 
 extern "C" hcpp::uintptr_t isr_stub_table[];
@@ -15,6 +19,14 @@ extern "C" hcpp::uintptr_t isr_stub_table[];
 namespace hype::interrupts {
     namespace {
         IdtEntry entries[256];
+        struct VectorEntry {
+            kernel::IrqHandler handler;
+            void* context;
+        };
+        // Secondary handler table for vectors 48..255 (MSI/MSI-X etc.),
+        // indexed by vector. Consulted by interrupt_handle() after the
+        // legacy 32..47 IRQ path.
+        VectorEntry vector_entries[256];
         bool initialized;
         volatile hcpp::u64 ticks;
         void set_gate(hcpp::size_t index, hcpp::uintptr_t handler) noexcept {
@@ -26,7 +38,25 @@ namespace hype::interrupts {
             hcpp::u16 limit;
             hcpp::u64 base;
         } __attribute__((packed));
-        void timer_handler(void*, hcpp::u32) noexcept { ticks = ticks + 1; }
+        void timer_handler(void*, hcpp::u32) noexcept {
+            // Every online CPU's LAPIC timer lands on vector 32; the
+            // shared time base belongs to the BSP alone or it would
+            // run N-times fast on an N-CPU machine.
+            if (x86::smp_is_bsp()) ticks = ticks + 1;
+            // Watchdog deadline check (issue #140): runs BEFORE the
+            // scheduler tick on every CPU so a monitor-starvation panic
+            // fires even when this tick is about to park its frame on a
+            // preempted thread's stack for a long time — and even when
+            // the scheduler can no longer dispatch the watchdog thread
+            // at all (that's precisely the freeze being detected).
+            wdt::wdt_irq_check();
+            // Preemption point: each CPU's own LAPIC timer drives its
+            // scheduler tick. The IRQ0 EOI was already sent before
+            // dispatch (interrupt_handle below) so sched may switch
+            // stacks from inside here and let the abandoned frame
+            // complete later on whichever CPU resumes the thread.
+            sched::tick();
+        }
         void keyboard_handler(void*, hcpp::u32) noexcept {
             const input::DecodedKey key = input::scancode_decode(hype_port_in8(0x60));
             if (key.valid)
@@ -38,8 +68,25 @@ namespace hype::interrupts {
     extern "C" void interrupt_handle(hcpp::u64 vector, hcpp::u64 error,
                                      InterruptRegisters* regs) noexcept {
         if (vector >= 32 && vector < 48) {
-            kernel::irq_dispatch(static_cast<hcpp::u8>(vector - 32));
-            pic_send_eoi(static_cast<hcpp::u8>(vector - 32));
+            const hcpp::u8 irq = static_cast<hcpp::u8>(vector - 32);
+            // IRQ0 (timer) EOI goes BEFORE dispatch: the scheduler may
+            // context-switch inside the tick handler, parking this CPU's
+            // interrupt frame on the preempted thread's stack to be
+            // completed (possibly on another CPU) when that thread is
+            // rescheduled. The EOI must therefore reach this CPU's
+            // LAPIC/8259 now; the resumed frame skips a second EOI.
+            if (irq == 0) x86::apic_send_eoi(irq);
+            kernel::irq_dispatch(irq);
+            // EOI goes to the LAPIC when the APIC path is live and to
+            // the 8259 pair otherwise; handlers stay agnostic.
+            if (irq != 0) x86::apic_send_eoi(irq);
+        } else if (vector >= 48) {
+            // Secondary dispatch: MSI/MSI-X vectors land here. The LAPIC
+            // EOI is sent whether or not a handler was registered so a
+            // stray message-signalled interrupt cannot wedge the APIC.
+            const VectorEntry& entry = vector_entries[vector];
+            if (entry.handler != nullptr) entry.handler(entry.context, static_cast<hcpp::u32>(vector));
+            x86::apic_lapic_eoi();
         } else if (vector < 32) {
             // CPU faults re-execute the faulting instruction on iret,
             // so returning here would re-fault forever. Route every
@@ -54,11 +101,24 @@ namespace hype::interrupts {
             panic_exception(*regs);
         }
     }
+    bool idt_vector_register(hcpp::u8 vector, kernel::IrqHandler handler, void* context) noexcept {
+        if (vector < 48 || handler == nullptr) return false;
+        vector_entries[vector] = {handler, context};
+        return true;
+    }
+    void idt_vector_unregister(hcpp::u8 vector) noexcept {
+        if (vector < 48) return;
+        vector_entries[vector] = {};
+    }
     void idt_initialize() noexcept {
+        for (auto& entry : vector_entries) entry = {};
         for (hcpp::size_t i = 0; i < 256; ++i) set_gate(i, reinterpret_cast<hcpp::uintptr_t>(isr_stub_table[i]));
+        idt_load();
+        initialized = true;
+    }
+    void idt_load() noexcept {
         const IdtPointer pointer{sizeof(entries) - 1, reinterpret_cast<hcpp::u64>(entries)};
         asm volatile("lidt %0" ::"m"(pointer));
-        initialized = true;
     }
     void pic_initialize() noexcept {
         hype_port_out8(0x20, 0x11);
@@ -84,6 +144,17 @@ namespace hype::interrupts {
     void pic_send_eoi(hcpp::u8 irq) noexcept {
         if (irq >= 8) hype_port_out8(0xA0, 0x20);
         hype_port_out8(0x20, 0x20);
+    }
+    void irq_enable(hcpp::u8 irq) noexcept {
+        // Once the LAPIC+IOAPIC path is live, opening an IRQ line means
+        // clearing the IOAPIC redirection mask; before that it is a
+        // plain 8259 unmask. Either way the vector->irq mapping and the
+        // registered handlers are identical.
+        if (x86::apic_active()) {
+            x86::apic_unmask_irq(irq);
+        } else {
+            pic_unmask(irq);
+        }
     }
     void pit_initialize(hcpp::u32 frequency) noexcept {
         if (frequency == 0) frequency = 100;

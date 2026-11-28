@@ -15,29 +15,37 @@
 #include "kernel/audio/audioes1370.h"
 #include "kernel/audio/hasio.h"
 #include "kernel/audio/pullmix.h"
+#include "kernel/block/blockdev.h"
 #include "kernel/boot/bootseq.h"
 #include "kernel/boot/bootsplash.h"
 #include "kernel/boot_info.hpp"
+#include "kernel/codecapps/archive/archive.h"
 #include "kernel/codecapps/audio/selftest.h"
 #include "kernel/codecapps/image/image.h"
 #include "kernel/codecapps/image/jpeg.h"
 #include "kernel/codecapps/image/png.h"
 #include "kernel/codecapps/arena.h"
 #include "kernel/codecapps/registry.h"
+#include "kernel/console/fbcon.h"
 #include "version_generated.h"
 #include "kernel/chips/chipset.h"
+#include "kernel/cfg/settings.h"
 #include "kernel/db/hypedb.hpp"
 #include "kernel/db/hypevfs.h"
 #include "kernel/display/clientdisplay.h"
 #include "kernel/display/hgc.h"
 #include "kernel/display/idscreen.h"
 #include "kernel/display/selftest.h"
+#include "kernel/firewire/firewireALSA.h"
+#include "kernel/firewire/firewirebus.h"
 #include "kernel/font/hypefont.h"
 #include "kernel/font/hypetext.h"
 #include "kernel/gdxf/gdxf.h"
 #include "kernel/gfx/gfxbench.h"
 #include "kernel/gfx/hypegfx.h"
 #include "kernel/hello/hello.h"
+#include "kernel/hxbvm/hxbc.h"
+#include "kernel/hypejs/hjs.h"
 #include "kernel/hxrt/apps/builtins.h"
 #include "kernel/hxrt/apps/dxbg.h"
 #include "kernel/hxrt/hxrt.h"
@@ -47,13 +55,34 @@
 #include "kernel/input/scancode.h"
 #include "kernel/interrupts/idt.h"
 #include "kernel/klog.h"
+#include "kernel/log/crashdump.h"
+#include "kernel/log/kring.h"
+#include "kernel/log/logger.h"
+#include "kernel/log/logger-dummy.h"
+#include "kernel/log/loggeru16550.h"
+#include "kernel/log/lmpu401.h"
+#include "kernel/log/lmpu401-trace.h"
+#include "kernel/net/dns.h"
+#include "kernel/net/net.h"
+#include "kernel/net/ntp.h"
+#include "kernel/net/ping.h"
+#include "kernel/net/tcp.h"
 #include "kernel/panic.h"
+#include "kernel/rng/entropy.h"
+#include "kernel/runner/runnervx.h"
 #include "kernel/runtime/runtime.h"
+#include "kernel/sched/watchdog.h"
 #include "kernel/serial.hpp"
+#include "kernel/session/idlelock.h"
 #include "kernel/session/session.h"
 #include "kernel/svc/revsvc.h"
 #include "kernel/time/rtc.h"
+#include "kernel/ui/deskbar.h"
+#include "kernel/ui/screenshot.h"
 #include "kernel/ui/selftest.h"
+#include "kernel/ui/uiscale.h"
+#include "kernel/unicode/selftest.h"
+#include "kernel/vfs/fat32.h"
 #include "kernel/vfs/hypeblob.h"
 #include "kernel/vfs/hypefile.h"
 #include "kernel/vfs/hypefs.h"
@@ -61,6 +90,8 @@
 #include "kernel/video/videov4lv.h"
 #include "kernel/win/deskman.h"
 #include "kernel/win/winman.h"
+#include "kernel/xdp/xdp.h"
+#include "kernel/ztext/ztext.h"
 
 using InitArrayFunction = void (*)();
 extern "C" InitArrayFunction __init_array_start[];
@@ -354,6 +385,15 @@ namespace {
         report("video demux=", hype::video::video_demux_selftest());
         hype::codec::audio_codec_selftest();
         video_decode_selftest_ok = hype::video::video_decode_selftest();
+        // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
+        // ztext crc32/inflate/deflate/zlib/gzip/errors/big markers.
+        report("ztext selftest=", hype::ztext::ztext_selftest());
+        // Archives + container decode (issue #180): prints zip/tar/gzip/avi
+        // markers and the `codec archive=` roll-up.
+        report("codec archive=", hype::codec::archive::archive_selftest());
+        // Wave-2 music/anim codecs (issue wave-2): prints midi/mod/xm/
+        // apng/aiff/woff markers and the `codec w2=` roll-up.
+        report("codec w2=", hype::codec::codec_wave2_selftest());
     }
 
     void stage_memory() noexcept {
@@ -412,6 +452,7 @@ namespace {
         serial::write("\r\n");
         report("font selftest=", ttf_loaded && hype::font::font_selftest());
         report("text selftest=", hype::font::text_selftest());
+        hype::unicode::unicode_selftest();
         serial::write("sha256=");
         serial::write_line(hcpp::sha256_selftest() ? "ok" : "failed");
         serial::write("pbkdf2=");
@@ -420,6 +461,8 @@ namespace {
         serial::write(hcpp::rng_backend() == hcpp::RngBackend::Rdrand ? "rdrand" : "tsc");
         serial::write(" selftest=");
         serial::write_line(hcpp::rng_selftest() ? "ok" : "failed");
+        // Entropy-pool selftest — prints "rng selftest=ok|failed".
+        hype::rng::rng_selftest();
         serial::write("ecdsa=");
         serial::write_line(hcpp::ecdsa_selftest() ? "ok" : "failed");
         const bool display_core_ok = hype::display::display_selftest();
@@ -484,10 +527,18 @@ namespace {
                 hype::vfs::hypefile_install(hype::hxrt::dxbg_app()) ? 1 : 0;
             hxer_files +=
                 hype::vfs::hypefile_install(hype::hxrt::gdxfdemo_app()) ? 1 : 0;
+            hxer_files +=
+                hype::vfs::hypefile_install(hype::hxrt::hxshell_app()) ? 1
+                                                                     : 0;
         }
         serial::write("vfs hxer=");
         serial::write_dec32(hxer_files);
         serial::write("\r\n");
+        // AHCI/SATA probe (needs PCI + PMM from earlier stages). On a
+        // live disk the "ahci dev=ok ports=N"/"ahci rw=ok" markers
+        // print and all blob I/O below routes through DMA; absent keeps
+        // the ATA PIO path.
+        hype::block::block_initialize();
         const hype::vfs::BlobMount blob = hype::vfs::hypeblob_mount();
         serial::write("blob ata=");
         serial::write_line(blob.ata_ok ? "ok" : "fail");
@@ -499,6 +550,35 @@ namespace {
         serial::write("blob bytes=");
         serial::write_dec32(static_cast<hcpp::u32>(blob.bytes));
         serial::write("\r\n");
+        // Persistent settings (issue #130): the hypeblob mount just
+        // repopulated U:, so HYPEOS://U/hype.cfg (when present on disk)
+        // is readable now. settings_load() prints "cfg <key>=<val>" per
+        // restored line plus "cfg loaded=N"; apply_all pushes the values
+        // into volume/brightness/theme consumers. The wallpaper apply is
+        // deferred to stage_hxrt (dxbg decoder + seeded pack needed).
+        hype::cfg::settings_load();
+        hype::cfg::settings_apply_all();
+        // FAT32 probe (issue #106): mounts a real on-disk FAT32 partition
+        // as HYPEOS://F. The stage1 boot sector has no MBR partition
+        // table, so the stock image reports part=none and F: stays
+        // absent; on hardware with a FAT32 partition the write/read
+        // selftest below lands bytes on the actual volume.
+        const hype::vfs::Fat32Mount fat32 = hype::vfs::fat32_mount();
+        serial::write("fat32 part=");
+        if (fat32.part_ok) {
+            serial::write("ok label=");
+            serial::write(fat32.label[0] != '\0' ? fat32.label : "volume");
+            serial::write(" clusters=");
+            serial::write_dec32(fat32.clusters);
+            serial::write("\r\n");
+            serial::write_line("fat32 mount=F ok");
+            serial::write("fat32 rw=");
+            serial::write_line(hype::vfs::fat32_selftest() ? "ok" : "fail");
+        } else {
+            serial::write_line(fat32.block_ok ? "none" : "noblock");
+            serial::write_line("fat32 mount=none");
+            serial::write_line("fat32 rw=none");
+        }
         // Payload packs: wallpapers (U:/wallpapers), help docs
         // (S:/data/help), fonts (S:/data/fonts) and the .hxer app pack
         // (U:/apps).
@@ -525,6 +605,22 @@ namespace {
         serial::write_line(vfs_selftest.sys_locked ? "locked" : "fail");
         serial::write("vfs io=");
         serial::write_line(vfs_selftest.io_ok ? "ok" : "fail");
+        // VFS hardening probes (issue #103): fd table open/close, dir
+        // enumeration, block reclaim, write-through sync.
+        serial::write("vfs fd=");
+        serial::write_dec32(vfs_selftest.fd_value);
+        serial::write(" open/close=");
+        serial::write_line(vfs_selftest.fd_ok ? "ok" : "fail");
+        serial::write("vfs dir items=");
+        serial::write_dec32(vfs_selftest.dir_items);
+        serial::write("\r\n");
+        serial::write("vfs dir=");
+        serial::write_line(vfs_selftest.dir_ok ? "ok" : "fail");
+        serial::write("vfs reclaim=");
+        serial::write_line(vfs_selftest.reclaim_ok ? "ok" : "fail");
+        serial::write("vfs sync=");
+        serial::write_line(vfs_selftest.sync_auto ? "auto"
+                           : (vfs_selftest.sync_ok ? "manual" : "fail"));
         report("vfs selftest=", vfs_ok && vfs_seeded &&
                                    hype::vfs::fs_disk_count() == 3);
         report("audio api selftest=", hype::audio::audio_api_selftest());
@@ -551,6 +647,11 @@ namespace {
         serial::write(sync_ok ? "ok" : "fail");
         serial::write(" sync=");
         serial::write_line(sync_ok ? "ok" : "fail");
+
+        // Crash-dump selftest (issue #119): exercises the same
+        // fs_write + hypeblob_sync pipeline panic() uses, then removes
+        // the probe file so U: stays clean. Prints "crash test=ok".
+        hype::crashdump_test();
 
         // MP3 load+decode test: read the embedded payload track through vfs
         // and decode it via the codec path into a PMM-backed PCM buffer.
@@ -669,6 +770,10 @@ namespace {
         hype::svc::svc_register("ac97", svc_ac97_start, nullptr, SvcRestart::OnFail, true);
         hype::svc::svc_register("es1370", svc_es1370_start, nullptr, SvcRestart::OnFail, true);
         hype::svc::svc_register("video", svc_video_start, nullptr, SvcRestart::OnFail, true);
+        hype::svc::svc_attach_klog();
+        serial::write("revsvc registered=");
+        serial::write_dec32(static_cast<hcpp::u32>(hype::svc::svc_count()));
+        serial::write("\r\n");
         const hcpp::u32 started = hype::svc::svc_autostart();
         serial::write("svc autostart=");
         serial::write_dec32(started);
@@ -677,9 +782,31 @@ namespace {
         report("revdbg selftest=", hype::hxrt::revdbg_selftest());
     }
 
+    void stage_wdt() noexcept {
+        // Software watchdog (issue #140): registers the real heartbeat
+        // sources (sched ctx-switch, ui idle pump, input poll), spawns
+        // the "wdt" monitor thread and arms the timer-IRQ starvation
+        // check. Runs the log-only "wdt-test" trip selftest here — it
+        // needs the preemptive scheduler live, which stage_boot_devices
+        // already brought up. Prints "wdt arm=N sources",
+        // "wdt trip=wdt-test" and "wdt selftest=ok".
+        report("watchdog=", hype::wdt::wdt_initialize());
+    }
+
     void stage_hxrt() noexcept {
         hype::hxrt::hxrt_boot();
+        // hxbvm (issue #136): bytecode VM selftest + loads the seeded
+        // U:/apps/hxdemo.hxbc and registers it as a .hxer app.
+        hype::hxbvm::hxbvm_boot();
+        // HypeAIJS (issue #181): tokenizer + AST parser + tree-walking
+        // interpreter; prints "hjs engine=...", "hjs tests pass=N/N",
+        // "hjs eval=ok" and "hjs selftest=ok" on the serial log.
+        hype::hjs::hjs_boot();
         report("dxbg selftest=", hype::hxrt::dxbg_selftest());
+        // Wallpaper restore (issue #130): deferred from settings_load()
+        // in stage_vfs because the dxbg decode path needs the seeded
+        // U:/wallpapers pack, which the selftest above just guaranteed.
+        hype::cfg::settings_apply_wallpaper();
         serial::write("hxer sync=");
         serial::write_dec32(hype::vfs::hypefile_sync());
         serial::write("\r\n");
@@ -714,6 +841,12 @@ namespace {
         serial::write("/66 pixels=");
         serial::write_dec32(cyrillic_pixels);
         serial::write("\r\n");
+        // Issue #174: the widget selftest battery asserts fixed-pixel
+        // geometry/colors authored at 1.00x — pin the DPI scale to base
+        // for the duration of the stage, then restore the mode-derived
+        // factor so the live shell stays scaled.
+        const hcpp::u32 saved_scale = hype::ui::ui_scale_x100();
+        hype::ui::ui_scale_set(100);
         const bool kit_ok = hype::ui::selftest() &&
                             hype::ui::canvas2_selftest() &&
                             hype::ui::theme2_selftest() &&
@@ -722,9 +855,13 @@ namespace {
                             hype::ui::feedback_selftest() &&
                             hype::ui::data_selftest() &&
                             hype::ui::anim_selftest() &&
-                            hype::ui::entry_selftest();
+                            hype::ui::entry_selftest() &&
+                            hype::ui::wave1_selftest() &&
+                            hype::ui::wave2_selftest() &&
+                            hype::ui::reskin_selftest();
         report("ui kit selftests=", kit_ok);
         report("wm selftest=", hype::win::wm_selftest());
+        hype::ui::ui_scale_set(saved_scale);
     }
 
     void stage_gdxf() noexcept {
@@ -734,6 +871,54 @@ namespace {
             serial::write_line("gdxf init=skipped nofb");
         }
         hype::gdxf::gdxf_selftest();
+    }
+
+    void stage_loggers() noexcept {
+        // Logging sinks (issue #115): the u16550 sink reuses the live
+        // COM1 port and adds "T+<ms>ms" uptime stamps; the dummy sink is
+        // the always-on fallback so log_write() never drops.
+        hype::log::logger_u16550_init(serial::COM1);
+        hype::log::logger_add_sink(hype::log::logger_u16550_sink());
+        hype::log::logger_add_sink(hype::log::logger_dummy_sink());
+        serial::write("logger sinks=");
+        serial::write_dec32(
+            static_cast<hcpp::u32>(hype::log::logger_sink_count()));
+        serial::write("\r\n");
+        hype::log::log_write("logger core online");
+        // MPU-401 UART MIDI port (0x330/0x331): prints
+        // "mpu401 dev=ok port=0x330" or "mpu401 dev=absent".
+        hype::midi::lmpu401_init();
+        report("mpu401 trace selftest=", hype::midi::lmpu401_trace_selftest());
+        // RunnerVX v-executor: job/command runner pumped from the idle
+        // loop next to net_poll().
+        serial::write("runnervx core=");
+        serial::write_line(hype::vx::runnervx_init() ? "ok" : "fail");
+        const bool vx_ok = hype::vx::runnervx_selftest();
+        serial::write("runnervx pump=");
+        serial::write(vx_ok ? "ok" : "fail");
+        serial::write(" cmds=");
+        serial::write_dec32(hype::vx::runnervx_stats().executed);
+        serial::write("\r\n");
+    }
+
+    void stage_net() noexcept {
+        // Probe is graceful: prints "<nic> dev=absent" for each missing
+        // NIC (e1000 first, then virtio-net) and returns without
+        // touching PMM queues or DHCP when no NIC is present.
+        hype::net::net_initialize();
+        // Issue #120 selftests, each fully bounded: ICMP echo to the
+        // gateway ("ping gw=ok"), a real DNS A-record lookup
+        // ("dns example.com=<ip>|fail"), and SNTP against the DHCP
+        // option-42 server ("ntp utc=<ts>" or honest "ntp timeout=ok"
+        // under QEMU slirp, which has no NTP endpoint).
+        if (hype::net::net_ready()) {
+            hype::net::net_ping_selftest();
+            hype::net::dns_selftest();
+            hype::net::ntp_selftest();
+            // Issue #123: real HTTP GET over TCP via slirp outbound
+            // ("tcp connect=ok", "tcp rx=N", "tcp selftest=ok").
+            hype::net::tcp_selftest();
+        }
     }
 
     void stage_input() noexcept {
@@ -767,6 +952,11 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
         (*fn)();
     }
     serial::initialize();
+    // Crash-ring marker (issue #119): the 64 KiB klog ring is live from
+    // this point — every serial line below (and every klog line) is
+    // mirrored into it for the panic crash dump.
+    serial::write_line("kring size=64K");
+    kring::kring_mark("boot");
     if (has_framebuffer) {
         serial::write_line("boot fb=black");
     }
@@ -800,7 +990,15 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             boot_info->green_position, boot_info->blue_mask_size, boot_info->blue_position);
         hype::display::display_bind_target(framebuffer);
         boot_fb = framebuffer;
+        // Issue #174: derive the DPI scale from the mode stage2 picked,
+        // then rewrite the shell metric globals + font multiplier before
+        // the splash/fbcon/shell text paths start measuring.
+        hype::ui::ui_scale_init(boot_info->width, boot_info->height);
         hype::panic_bind_framebuffer(framebuffer);
+        // Framebuffer console (issue #139): bound now so the serial tap
+        // starts capturing the boot log into its scrollback; the screen
+        // itself stays with the boot splash until fbcon_show().
+        hype::console::fbcon_init(framebuffer);
         hype::boot::boot_splash_begin(framebuffer);
         hype::boot::boot_splash_hold();
     }
@@ -816,10 +1014,29 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
         {"hxrt", 92, stage_hxrt},
         {"ui", 95, stage_ui},
         {"input", 96, stage_input},
+        {"vx", 97, stage_loggers},
+        {"net", 97, stage_net},
         {"svc", 98, stage_svc},
+        {"wdt", 98, stage_wdt},
         {"gdxf", 99, stage_gdxf},
     };
-    hype::boot::bootseq_run(boot_steps, 11);
+    hype::boot::bootseq_run(boot_steps, 14);
+
+    // XDP render manager (issue #108): probe the backend ladder
+    // (software -> virtio-gpu -> bare Vulkan/OpenCL-class GPUs), bind
+    // the VBE scanout and allocate the compositor surface desk_paint
+    // renders into. PCI scan + PMM are both live by now (runtime::boot
+    // ran inside stage_boot_devices).
+    if (has_framebuffer) {
+        hype::xdp::xdp_init(
+            reinterpret_cast<volatile hcpp::u8 *>(
+                static_cast<hcpp::uintptr_t>(boot_info->framebuffer)),
+            framebuffer, boot_info->bits_per_pixel,
+            boot_info->red_position, boot_info->green_position,
+            boot_info->blue_position);
+    } else {
+        serial::write_line("xdp core=skip nofb");
+    }
 
     if (boot_info == nullptr || boot_info->magic != HYPEBOOT_MAGIC) {
         klog::err("boot", "boot info missing or invalid");
@@ -837,6 +1054,11 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
     }
 
     hype::boot::boot_splash_end();
+
+    // fbcon (issue #139): splash is done — flip the scanout to the
+    // console so the replayed + live boot log is visible until the
+    // session/login handoff below.
+    hype::console::fbcon_show(true);
 
     const hcpp::u32 panel_color = framebuffer.encode_rgb(4, 10, 28);
     const hcpp::u32 title_color = framebuffer.encode_rgb(240, 250, 255);
@@ -884,6 +1106,10 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
                "HDR colorspace activation is not possible through legacy "
                "VBE; native GPU/HDMI/DisplayPort driver required");
     serial::write_line("VBE framebuffer active; graphics primitives initialized");
+    // Desktop handoff (issue #139): login/session own the framebuffer
+    // from here; the console keeps capturing serial into its scrollback
+    // and can return via the Ctrl+Alt+F1 chord bound below.
+    hype::console::fbcon_show(false);
     hype::session::session_begin(framebuffer);
     hype::session::session_scripted_auth(framebuffer);
     hype::input::cursor_poll();
@@ -925,15 +1151,55 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
     if (hype::input::keyring_count() != 0) serial::write_char(hype::input::keyring_peek(0));
     serial::write("\r\n");
     serial::write_line("cursor poll=active");
+    // Debug console chord (issue #139): Ctrl+Alt+F1 toggles a
+    // full-screen kernel log view; PageUp/PageDown scroll the backlog
+    // while it is up.
+    hype::console::fbcon_bind_keys();
+    hcpp::u64 dbg_refresh_tick = hype::interrupts::pit_ticks();
     for (;;) {
         const bool ptr_dirty = hype::input::cursor_poll();
-        if (hype::session::session_logged_in() && hype::win::wm_dirty()) {
-            hype::input::cursor_erase(framebuffer);
-            hype::win::desk_paint(framebuffer);
-            hype::input::cursor_draw(framebuffer);
-        } else if (ptr_dirty) {
-            hype::input::cursor_draw(framebuffer);
+        // Apply pending fbcon toggle/scroll requests in main-loop
+        // context; the key hook only sets flags inside IRQ dispatch.
+        hype::console::fbcon_poll();
+        const bool fbcon_up = hype::console::fbcon_active();
+        // RevDBGService auto-refresh: repaint its window every ~30 ticks so
+        // service state/log changes surface without user input.
+        const hcpp::u64 loop_ticks = hype::interrupts::pit_ticks();
+        if (loop_ticks - dbg_refresh_tick >= 30) {
+            dbg_refresh_tick = loop_ticks;
+            hype::win::wm_invalidate_app("RevDBGService");
         }
+        const bool locked = hype::session::session_locked();
+        const bool shell_active = hype::session::session_logged_in();
+        if (locked) {
+            // The lock veil repaints itself on entry and once per RTC
+            // minute; session_frame returns true only when it painted.
+            if (hype::session::session_frame(framebuffer)) {
+                hype::input::cursor_draw(framebuffer);
+            } else if (ptr_dirty) {
+                hype::input::cursor_draw(framebuffer);
+            }
+        } else if (!fbcon_up) {
+            if (shell_active) {
+                hype::ui::deskbar_idle();
+                // Screenshots (issue #131): PrtSc arms a flag from the
+                // keyboard IRQ; the BMP encode + memfs write runs here,
+                // off the IRQ path, while the compositor surface still
+                // holds the frame that was on screen at press time.
+                hype::ui::screenshot_pump();
+            }
+            if (shell_active && hype::win::wm_dirty()) {
+                hype::input::cursor_erase(framebuffer);
+                hype::win::desk_paint(framebuffer);
+                hype::input::cursor_draw(framebuffer);
+            } else if (ptr_dirty) {
+                hype::input::cursor_draw(framebuffer);
+            }
+        }
+        // While fbcon_up the console owns the scanout: no shell paint,
+        // no deskbar idle and no pointer sprite until the chord toggles
+        // back (hide does a full WM invalidate so the shell returns
+        // cleanly).
         if (mp3_file_decoded && !mp3_file_queued &&
             hype::audio::hasio_ready()) {
             const hcpp::u32 src = hype::audio::pullmix_add_source(
@@ -944,6 +1210,26 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             }
         }
         hype::audio::hasio_pump_active();
+        hype::net::net_poll();
+        // RunnerVX: execute queued commands posted by drivers/services
+        // since the last idle pass.
+        hype::vx::runnervx_pump();
+        hype::midi::lmpu401_poll();
+        // FireWire idle path: drain the iso receive ring into the AMDTP
+        // codec + capture ring, and lazily register it with pullmix once
+        // the mixer is up (same contract as the mp3 source above).
+        hype::fw::fw_poll();
+        hype::fwalsa::fwalsa_pump();
+        // Write-through backstop: mutations that outran the debounced
+        // auto-sync still reach the HYPEDATA blob from idle.
+        hype::vfs::fs_sync();
+        // Settings save debounce (issue #130): a settings change that
+        // landed inside the 500 ms window flushes hype.cfg from here.
+        hype::cfg::settings_pump();
+        // Idle-timeout auto-lock (issue #134): drops the lock veil once
+        // ui.lock_timeout_min minutes pass without real input activity;
+        // no-op while logged out, already locked or disabled (=0).
+        hype::session::idle_lock_pump();
         hype::interrupts::pit_wait_ticks(1);
     }
 }

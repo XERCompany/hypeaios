@@ -4,9 +4,10 @@
 
 namespace hype::vfs {
 
-    // HYPEDATA blob lives at a fixed LBA in the raw disk image, right after
-    // the kernel area. Must match tools/mkimage.py (1 + 32 + 4096).
-    constexpr hcpp::u32 hypeblob_data_lba = 4129;
+    // HYPEDATA blob lives at a fixed LBA in the hybrid disk image, right
+    // after the kernel area (LBA 66 + 8192 kernel sectors). Must match
+    // tools/mkimage.py DATA_LBA.
+    constexpr hcpp::u32 hypeblob_data_lba = 8258;
 
     struct BlobMount {
         bool ata_ok;
@@ -16,7 +17,8 @@ namespace hype::vfs {
         hcpp::u64 bytes;
     };
 
-    // Reads the HYPEDATA region via ATA PIO and mounts every entry as a
+    // Reads the HYPEDATA region through the block layer (AHCI DMA when a
+    // SATA disk is live, ATA PIO otherwise) and mounts every entry as a
     // memfs file. Entries named "<disk>/<path>" ("u", "s" or "t") mount at
     // "HYPEOS://<DISK>/<path>"; all others mount under HYPEOS://S/data/.
     BlobMount hypeblob_mount() noexcept;
@@ -28,5 +30,10 @@ namespace hype::vfs {
     // has seen a valid on-disk blob, so boot-time writes cannot clobber
     // the region. Format matches tools/mkimage.py exactly.
     bool hypeblob_sync() noexcept;
+
+    // True while mount or sync is running. The memfs write-through path
+    // checks this so fs_write() calls made by mount_file() cannot
+    // re-enter a blob serialization mid-flight.
+    bool hypeblob_io_active() noexcept;
 
 }

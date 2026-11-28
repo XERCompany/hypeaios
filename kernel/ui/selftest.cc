@@ -7,6 +7,7 @@
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/flex.h"
 #include "kernel/ui/focus.h"
+#include "kernel/ui/huitokens.h"
 #include "kernel/ui/hyperui.h"
 #include "kernel/ui/overlays/overlay.h"
 #include "kernel/ui/theme.h"
@@ -15,7 +16,10 @@
 #include "kernel/ui/widgets/badge.h"
 #include "kernel/ui/widgets/chart.h"
 #include "kernel/ui/widgets/checkbox.h"
+#include "kernel/ui/widgets/commandpalette.h"
+#include "kernel/ui/widgets/contextmenu.h"
 #include "kernel/ui/widgets/dialog.h"
+#include "kernel/ui/widgets/dropdownmenu.h"
 #include "kernel/ui/widgets/empty.h"
 #include "kernel/ui/widgets/field.h"
 #include "kernel/ui/widgets/inputotp.h"
@@ -23,18 +27,24 @@
 #include "kernel/ui/widgets/label.h"
 #include "kernel/ui/widgets/listbox.h"
 #include "kernel/ui/widgets/marquee.h"
+#include "kernel/ui/widgets/menubar.h"
 #include "kernel/ui/widgets/numticker.h"
 #include "kernel/ui/widgets/panel.h"
 #include "kernel/ui/widgets/progress.h"
 #include "kernel/ui/widgets/radiogroup.h"
+#include "kernel/ui/widgets/scrollarea.h"
+#include "kernel/ui/widgets/select.h"
 #include "kernel/ui/widgets/separator.h"
 #include "kernel/ui/widgets/skeleton.h"
+#include "kernel/ui/widgets/slider.h"
 #include "kernel/ui/widgets/spinner.h"
 #include "kernel/ui/widgets/stepper.h"
 #include "kernel/ui/widgets/switch.h"
 #include "kernel/ui/widgets/table.h"
 #include "kernel/ui/widgets/tabs.h"
 #include "kernel/ui/widgets/tagsinput.h"
+#include "kernel/ui/widgets/textinput.h"
+#include "kernel/ui/widgets/tooltip.h"
 
 namespace hype::ui {
 
@@ -50,6 +60,85 @@ namespace hype::ui {
             if (context != nullptr) {
                 *static_cast<bool*>(context) = true;
             }
+        }
+
+        void wave1_slider_change(Slider& slider, hcpp::i32 value,
+                                 void* context) noexcept {
+            hcpp::u32* count = static_cast<hcpp::u32*>(context);
+            if (count != nullptr) {
+                ++*count;
+            }
+            (void)slider;
+            (void)value;
+        }
+
+        void wave1_menu_select(DropdownMenu& menu, hcpp::size_t index,
+                               void* context) noexcept {
+            hcpp::size_t* slot = static_cast<hcpp::size_t*>(context);
+            if (slot != nullptr) {
+                *slot = index;
+            }
+            (void)menu;
+        }
+
+        void wave2_palette_accept(CommandPalette& palette, hcpp::u32 id,
+                                  void* context) noexcept {
+            hcpp::u32* slot = static_cast<hcpp::u32*>(context);
+            if (slot != nullptr) {
+                *slot = id;
+            }
+            (void)palette;
+        }
+
+        void wave2_palette_dismiss(CommandPalette& palette,
+                                   void* context) noexcept {
+            bool* flag = static_cast<bool*>(context);
+            if (flag != nullptr) {
+                *flag = true;
+            }
+            (void)palette;
+        }
+
+        void wave2_ctx_pick(hcpp::u32 id, void* user) noexcept {
+            hcpp::u32* slot = static_cast<hcpp::u32*>(user);
+            if (slot != nullptr) {
+                *slot = id;
+            }
+        }
+
+        void wave2_select_change(Select& select, hcpp::size_t index,
+                                 void* context) noexcept {
+            hcpp::size_t* slot = static_cast<hcpp::size_t*>(context);
+            if (slot != nullptr) {
+                *slot = index;
+            }
+            (void)select;
+        }
+
+        void wave2_menubar_fill(MenuBar& bar, hcpp::size_t menu,
+                                DropdownMenu& content,
+                                void* context) noexcept {
+            (void)bar;
+            (void)context;
+            if (menu == 0) {
+                content.add_item("New");
+                content.add_item("Open");
+                content.add_separator();
+                content.add_item("Quit");
+            } else {
+                content.add_item("Undo");
+                content.add_item("Redo");
+            }
+        }
+
+        void wave2_menubar_select(MenuBar& bar, hcpp::size_t menu,
+                                  hcpp::size_t item,
+                                  void* context) noexcept {
+            hcpp::u32* packed = static_cast<hcpp::u32*>(context);
+            if (packed != nullptr) {
+                *packed = static_cast<hcpp::u32>(menu * 100 + item);
+            }
+            (void)bar;
         }
 
     }  // namespace
@@ -194,7 +283,7 @@ namespace hype::ui {
         canvas.fill_rect_alpha(Rect{0, 0, 8, 8}, canvas.color(0xFF00FF), 128);
         canvas.fill_rect_alpha(Rect{10, 0, 8, 8}, canvas.color(0xFF00FF), 0);
         canvas.fill_rect_alpha(Rect{20, 0, 8, 8}, canvas.color(0xFF00FF), 255);
-        const bool alpha_ok = target.get_pixel(4, 4) == 0x009F3F80u &&
+        const bool alpha_ok = target.get_pixel(4, 4) == 0x00A04080u &&
                               target.get_pixel(9, 4) == background &&
                               target.get_pixel(12, 4) == background &&
                               target.get_pixel(24, 4) == canvas.color(0xFF00FF);
@@ -246,15 +335,21 @@ namespace hype::ui {
         const Theme& light = theme_light();
         const hcpp::u32 dark_tokens[] = {
             dark.bg,          dark.fg,       dark.card,     dark.card_fg,
-            dark.primary,     dark.primary_fg, dark.secondary,
-            dark.destructive, dark.success,  dark.warning,  dark.muted,
-            dark.muted_fg,    dark.border,   dark.ring,     dark.accent,
+            dark.surface_sunk, dark.primary, dark.primary_fg, dark.secondary,
+            dark.destructive, dark.destructive_soft,
+            dark.success,     dark.warning,  dark.muted,
+            dark.muted_fg,    dark.border,   dark.border_strong,
+            dark.ring,        dark.accent,   dark.accent_fg,
+            dark.accent_hover, dark.accent_active, dark.accent_soft,
         };
         const hcpp::u32 light_tokens[] = {
             light.bg,          light.fg,       light.card,    light.card_fg,
-            light.primary,     light.primary_fg, light.secondary,
-            light.destructive, light.success,  light.warning, light.muted,
-            light.muted_fg,    light.border,   light.ring,    light.accent,
+            light.surface_sunk, light.primary, light.primary_fg, light.secondary,
+            light.destructive, light.destructive_soft,
+            light.success,     light.warning,  light.muted,
+            light.muted_fg,    light.border,   light.border_strong,
+            light.ring,        light.accent,   light.accent_fg,
+            light.accent_hover, light.accent_active, light.accent_soft,
         };
         constexpr hcpp::size_t token_count =
             sizeof(dark_tokens) / sizeof(dark_tokens[0]) + 5;
@@ -265,6 +360,15 @@ namespace hype::ui {
                 nonzero = false;
             }
         }
+        // v2 alpha channels must all be armed (scrim/top_edge are
+        // black or light-only, so only the alpha carries the check).
+        const bool alphas_ok =
+            dark.accent_soft_alpha != 0 && light.accent_soft_alpha != 0 &&
+            dark.destructive_soft_alpha != 0 &&
+            light.destructive_soft_alpha != 0 &&
+            dark.ring_alpha != 0 && light.ring_alpha != 0 &&
+            dark.scrim_alpha != 0 && light.scrim_alpha != 0 &&
+            dark.top_edge_alpha != 0;
         bool chart_distinct = true;
         for (hcpp::size_t i = 0; i < 5; ++i) {
             if (dark.chart[i] == 0 || light.chart[i] == 0) {
@@ -288,12 +392,28 @@ namespace hype::ui {
         const bool restore_ok = theme_active().bg == dark.bg;
         serial::write_line(restore_ok ? "theme dark=ok" : "theme dark=fail");
 
+        // Accent palettes (issue #177): invalid names reject, valid
+        // names rewrite the live accent tokens and must restore to
+        // the blue default afterwards.
+        const hcpp::u32 blue_rest = dark.accent;
+        const bool accent_ok =
+            !theme_accent_valid("neon") && !theme_set_accent("neon") &&
+            theme_accent_valid("violet") && theme_set_accent("violet") &&
+            theme_active().accent == 0x7C3AED &&
+            theme_active().accent_hover == 0x8B5CF6 &&
+            theme_set_accent("blue") &&
+            theme_active().accent == blue_rest &&
+            theme_active().accent_hover == dark.accent_hover;
+        serial::write_line(accent_ok ? "theme accent=ok"
+                                     : "theme accent=fail");
+
         serial::write("ui2 theme tokens=");
         serial::write_dec32(tokens);
         serial::write(" variants=2\r\n");
-        const bool ok = nonzero && chart_distinct && variants_differ && set_ok &&
-                        restore_ok;
+        const bool ok = nonzero && alphas_ok && chart_distinct &&
+                        variants_differ && set_ok && restore_ok && accent_ok;
         serial::write_line(ok ? "ui2 theme ok" : "ui2 theme fail");
+        serial::write_line(ok ? "theme v2=ok" : "theme v2=fail");
         return ok;
     }
 
@@ -308,7 +428,6 @@ namespace hype::ui {
         const Theme& theme = theme_active();
         const Rect screen{0, 0, 320, 240};
         const hcpp::u32 bg = canvas.color(theme.fg);
-        const hcpp::u32 card = canvas.color(theme.card);
         canvas.fill_rect(screen, bg);
 
         static OverlayHost host;
@@ -324,9 +443,13 @@ namespace hype::ui {
         const Rect box = dialog.bounds();
         const hcpp::i32 probe_x = box.x + box.w / 2;
         const hcpp::i32 probe_y = box.y + box.h - 8;
+        // HypeUI restyle (issue #144): rui_panel fills elevated surfaces
+        // with surface_elev, not theme.card — probe for the panel fill.
+        const hcpp::u32 panel_fill =
+            canvas.color(hui::colors().surface_elev);
         open_ok = open_ok && !box.empty() && screen.contains(box) &&
                   target.get_pixel(4, 4) != bg &&
-                  target.get_pixel(probe_x, probe_y) == card;
+                  target.get_pixel(probe_x, probe_y) == panel_fill;
         serial::write("ui2 overlay open=");
         serial::write_dec32(open_ok ? 1 : 0);
         serial::write("\r\n");
@@ -1113,6 +1236,615 @@ namespace hype::ui {
         serial::write("\r\n");
         ok = ok && otp_ok && tags_ok && list_ok && error_ok;
         serial::write_line(ok ? "ui2 entry ok" : "ui2 entry fail");
+        return ok;
+    }
+
+    bool wave1_selftest() noexcept {
+        static hcpp::u8 pixels[320 * 240 * 4] = {};
+        hcpp::graphics::Framebuffer target(pixels, 320, 240, 320 * 4, 32, 8,
+                                           16, 8, 8, 8, 0);
+        if (!target.valid()) {
+            return false;
+        }
+        Canvas canvas(target);
+        const Theme& theme = theme_active();
+        const Rect screen{0, 0, 320, 240};
+        const hcpp::u32 bg = canvas.color(theme.bg);
+        const hcpp::u32 c_accent = canvas.color(theme.accent);
+        const hcpp::u32 c_muted = canvas.color(theme.muted);
+        const hcpp::u32 c_card = canvas.color(theme.card);
+        const hcpp::u32 c_ring = canvas.color(theme.ring);
+        const hcpp::u32 c_secondary = canvas.color(theme.secondary);
+        const hcpp::u32 c_fg = canvas.color(theme.fg);
+        bool ok = true;
+
+        // --- Slider: drag commits, keys step, disabled ignores input ---
+        static Slider slider{0, 100, 0};
+        static hcpp::u32 slider_changes = 0;
+        static hcpp::u32 slider_commits = 0;
+        slider.set_on_change(&wave1_slider_change, &slider_changes);
+        slider.set_on_commit(&wave1_slider_change, &slider_commits);
+        slider.set_enabled(true);
+        slider.set_value(0);
+        slider.layout(Rect{8, 8, 168, 24});
+
+        slider_changes = 0;
+        slider_commits = 0;
+        const bool drag_ok =
+            slider.handle_mouse(Point{60, 20}, SliderMouse::Down) &&
+            slider.grabbed() && slider.value() == 29 &&
+            slider.handle_mouse(Point{92, 20}, SliderMouse::Move) &&
+            slider.value() == 50 && slider_changes >= 2 &&
+            slider.handle_mouse(Point{92, 20}, SliderMouse::Up) &&
+            !slider.grabbed() && slider_commits == 1;
+        const bool key_ok =
+            slider.on_key(keys::right) && slider.value() == 51 &&
+            slider_commits == 2 && slider.on_key(keys::left) &&
+            slider.value() == 50;
+        slider.set_enabled(false);
+        const bool dis_ok =
+            !slider.handle_mouse(Point{30, 20}, SliderMouse::Down) &&
+            !slider.on_key(keys::right) && slider.value() == 50;
+        slider.set_enabled(true);
+        slider.set_focused(true);
+        if (!(drag_ok && key_ok && dis_ok)) {
+            ok = false;
+        }
+
+        canvas.fill_rect(screen, bg);
+        slider.paint(canvas);
+        // value=50 -> thumb cx=92; range covers x 16..92 on the track.
+        const bool slider_paint_ok =
+            target.get_pixel(30, 20) == c_accent &&
+            target.get_pixel(165, 20) == c_muted &&
+            target.get_pixel(92, 20) == c_card &&
+            target.get_pixel(92, 10) == c_ring;
+
+        // --- Progress: determinate fill + indeterminate sweep ---
+        static Progress progress;
+        progress.set_indeterminate(false);
+        progress.set_progress(60);
+        progress.layout(Rect{200, 12, 100, 8});
+        canvas.fill_rect(screen, bg);
+        progress.paint(canvas);
+        const bool prog_det_ok =
+            target.get_pixel(210, 16) == canvas.color(theme.primary) &&
+            target.get_pixel(290, 16) == c_muted;
+        progress.set_indeterminate(true);
+        for (hcpp::u32 i = 0; i < 45; ++i) {
+            progress.tick(i);
+        }
+        canvas.fill_rect(screen, bg);
+        progress.paint(canvas);
+        // phase=45 -> segment covers ~x 234..266 of the 200..300 track
+        // (track rows y 12..19).
+        const bool prog_ind_ok =
+            progress.phase() == 45 &&
+            target.get_pixel(250, 16) == canvas.color(theme.primary) &&
+            target.get_pixel(205, 16) == c_muted;
+        if (!prog_det_ok || !prog_ind_ok) {
+            ok = false;
+        }
+
+        // --- Tooltip: arm delay -> visible, placement, dismiss ---
+        static Tooltip tip;
+        tip.set_screen(screen);
+        tip.arm(Rect{100, 100, 40, 20}, "hint text", "Title");
+        const hcpp::u32 base_frame = anim_ticker().frame();
+        bool armed_ok = tip.armed() && !tip.visible();
+        for (hcpp::u32 i = 0; i < Tooltip::delay_frames; ++i) {
+            anim_tick();
+            tip.tick(anim_ticker().frame());
+        }
+        armed_ok = armed_ok && tip.visible() &&
+                   tip.armed_for() >= Tooltip::delay_frames;
+        (void)base_frame;
+        const Rect tip_box = tip.tip_rect();
+        const bool tip_pos_ok =
+            tip_box.y + tip_box.h + Tooltip::gap == 100;
+        canvas.fill_rect(screen, bg);
+        tip.paint(canvas);
+        const bool tip_paint_ok =
+            target.get_pixel(static_cast<hcpp::u32>(tip_box.x + 4),
+                             static_cast<hcpp::u32>(tip_box.y + 4)) ==
+                c_fg;
+        tip.dismiss();
+        const bool tip_hide_ok = !tip.visible() && !tip.armed();
+
+        // Auto placement flips below when the target hugs the top edge.
+        tip.set_placement(TooltipPlacement::Auto);
+        tip.arm(Rect{100, 6, 40, 20}, "hint");
+        for (hcpp::u32 i = 0; i < Tooltip::delay_frames; ++i) {
+            anim_tick();
+            tip.tick(anim_ticker().frame());
+        }
+        const bool tip_flip_ok =
+            tip.visible() && tip.tip_rect().y == 26 + Tooltip::gap;
+        tip.dismiss();
+        if (!armed_ok || !tip_pos_ok || !tip_paint_ok || !tip_hide_ok ||
+            !tip_flip_ok) {
+            ok = false;
+        }
+
+        // --- DropdownMenu: items, separator, disabled, destructive,
+        //     hover, keys, dismiss ---
+        static DropdownMenu menu;
+        static hcpp::size_t menu_pick = DropdownMenu::no_item;
+        menu.clear();
+        menu.set_on_select(&wave1_menu_select, &menu_pick);
+        menu.set_screen(screen);
+        bool menu_build_ok =
+            menu.add_heading("File") &&
+            menu.add_item("o", "Open", "Ctrl+O") &&
+            menu.add_item("Save") && menu.add_separator() &&
+            menu.add_item("Delete") && menu.item_count() == 5;
+        menu.set_item_enabled(2, false);
+        menu.set_item_flags(4, menu_f_destructive);
+        menu.set_item_checked(1, true);
+
+        menu.open(Rect{20, 40, 60, 24});
+        const Rect mr = menu.menu_rect();
+        const bool menu_open_ok =
+            menu_build_ok && menu.is_open() && mr.x == 20 && mr.y == 64 &&
+            mr.w >= DropdownMenu::min_width &&
+            menu.highlighted() == 1;
+
+        menu_pick = DropdownMenu::no_item;
+        // Hover over the disabled row clears the highlight.
+        const bool menu_hover_ok =
+            menu.handle_mouse(Point{30, 130}, MenuMouse::Move) &&
+            menu.highlighted() == DropdownMenu::no_item &&
+            menu.handle_mouse(Point{30, 100}, MenuMouse::Move) &&
+            menu.highlighted() == 1;
+        // Down outside dismisses without commit.
+        const bool menu_outside_ok =
+            menu.handle_mouse(Point{5, 5}, MenuMouse::Down) &&
+            !menu.is_open() && menu_pick == DropdownMenu::no_item;
+        // Keyboard: open -> highlighted 1, down skips disabled+sep -> 4,
+        // enter commits via callback.
+        menu.open(Rect{20, 40, 60, 24});
+        const bool menu_key_ok =
+            menu.highlighted() == 1 &&
+            menu.handle_key(keys::down) && menu.highlighted() == 4 &&
+            menu.handle_key(keys::enter) && !menu.is_open() &&
+            menu_pick == 4;
+        // Esc closes.
+        menu.open(Rect{20, 40, 60, 24});
+        menu_pick = DropdownMenu::no_item;
+        const bool menu_esc_ok = menu.handle_key(27) && !menu.is_open() &&
+                                 menu_pick == DropdownMenu::no_item;
+
+        menu.open(Rect{20, 40, 60, 24});
+        menu.handle_mouse(Point{30, 100}, MenuMouse::Move);
+        canvas.fill_rect(screen, bg);
+        menu.paint(canvas);
+        // Highlighted "Open" row -> secondary wash; content pad -> card.
+        const Rect hl_row{mr.x + 6, mr.y + 6 + 22, mr.w - 12, 28};
+        const bool menu_paint_ok =
+            target.get_pixel(static_cast<hcpp::u32>(hl_row.x + 30),
+                             static_cast<hcpp::u32>(hl_row.y + 1)) ==
+                c_secondary &&
+            target.get_pixel(static_cast<hcpp::u32>(mr.x + mr.w / 2),
+                             static_cast<hcpp::u32>(mr.y + 2)) == c_card;
+        // Checked glyph: at least one accent pixel in the icon slot.
+        bool check_glyph_ok = false;
+        for (hcpp::i32 gy = hl_row.y; gy < hl_row.bottom() && !check_glyph_ok;
+             ++gy) {
+            for (hcpp::i32 gx = mr.x + 8; gx < mr.x + 28; ++gx) {
+                if (target.get_pixel(static_cast<hcpp::u32>(gx),
+                                     static_cast<hcpp::u32>(gy)) ==
+                    c_accent) {
+                    check_glyph_ok = true;
+                    break;
+                }
+            }
+        }
+        menu.close();
+        if (!menu_open_ok || !menu_hover_ok || !menu_outside_ok ||
+            !menu_key_ok || !menu_esc_ok || !menu_paint_ok ||
+            !check_glyph_ok) {
+            ok = false;
+        }
+
+        // --- TextInput covers the input role: placeholder, focus ring,
+        //     caret ---
+        static TextInput input{"type here"};
+        input.layout(Rect{200, 60, 110, 26});
+        input.set_focused(true);
+        input.push_char('h');
+        input.push_char('i');
+        canvas.fill_rect(screen, bg);
+        input.paint(canvas);
+        const bool input_ok =
+            input.length() == 2 &&
+            target.get_pixel(205, 62) == c_card &&  // card fill inside
+            target.get_pixel(250, 60) == c_ring &&  // focused border
+            (input.clear(), input.length() == 0);
+
+        serial::write("w1 slider=");
+        serial::write_dec32((drag_ok && key_ok && dis_ok &&
+                             slider_paint_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+        serial::write("w1 progress=");
+        serial::write_dec32((prog_det_ok && prog_ind_ok) ? 1 : 0);
+        serial::write("\r\n");
+        serial::write("w1 tooltip=");
+        serial::write_dec32((armed_ok && tip_pos_ok && tip_paint_ok &&
+                             tip_flip_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+        serial::write("w1 menu=");
+        serial::write_dec32((menu_open_ok && menu_key_ok && menu_paint_ok &&
+                             menu_esc_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+        ok = ok && slider_paint_ok && input_ok;
+        serial::write_line(ok ? "widgets w1=ok" : "widgets w1=fail");
+        return ok;
+    }
+
+    // Widgets wave-2 showcase (issue #178 follow-up): CommandPalette,
+    // ContextMenu, Select, MenuBar, ScrollArea — paint/scroll/state
+    // asserts for each, serial marker "widgets w2=ok".
+    bool wave2_selftest() noexcept {
+        static hcpp::u8 pixels[320 * 240 * 4] = {};
+        hcpp::graphics::Framebuffer target(pixels, 320, 240, 320 * 4, 32, 8,
+                                           16, 8, 8, 8, 0);
+        if (!target.valid()) {
+            return false;
+        }
+        Canvas canvas(target);
+        const Theme& theme = theme_active();
+        const Rect screen{0, 0, 320, 240};
+        const hcpp::u32 bg = canvas.color(theme.bg);
+        const hcpp::u32 c_card = canvas.color(theme.card);
+        const hcpp::u32 c_elev = canvas.color(hui::colors().surface_elev);
+        const hcpp::u32 c_muted = canvas.color(theme.muted);
+        bool ok = true;
+
+        // --- CommandPalette: build, fuzzy rank, keys, accept, paint ---
+        static CommandPalette palette;
+        static hcpp::u32 palette_pick = 0;
+        static bool palette_dismissed = false;
+        palette.clear_items();
+        palette.set_on_accept(&wave2_palette_accept, &palette_pick);
+        palette.set_on_dismiss(&wave2_palette_dismiss, &palette_dismissed);
+        bool pal_ok =
+            palette.add_item({}, "HxFiles", "App", 0) &&
+            palette.add_item({}, "HxSettings", "App", 1) &&
+            palette.add_item(">", "Lock screen", "Action", 10) &&
+            palette.add_item(">", "Take screenshot", "Action", 11) &&
+            palette.item_count() == 4;
+        palette.reset();
+        pal_ok = pal_ok && palette.result_count() == 4 &&
+                 palette.query_length() == 0 && palette.selected() == 0;
+        // Fuzzy: subsequence, no-match, consecutive-runs outrank sparse.
+        const bool pal_fuzzy_ok =
+            CommandPalette::fuzzy_score("hx", "HxFiles") > 0 &&
+            CommandPalette::fuzzy_score("zzz", "HxFiles") < 0 &&
+            CommandPalette::fuzzy_score("ls", "Lock screen") > 0 &&
+            CommandPalette::fuzzy_score("hxf", "HxFiles") >
+                CommandPalette::fuzzy_score("hls", "HxFiles");
+        // Type "lo" -> only "Lock screen" survives the filter.
+        palette.handle_key('l');
+        palette.handle_key('o');
+        pal_ok = pal_ok && palette.query_length() == 2 &&
+                 palette.result_count() == 1 &&
+                 palette.result_item(0).id == 10;
+        palette.handle_key('\b');
+        palette.handle_key('\b');
+        pal_ok = pal_ok && palette.result_count() == 4;
+        // Down -> row 1, Enter commits that row's id.
+        palette_pick = 0xFFFF;
+        const bool pal_key_ok =
+            palette.handle_key(keys::down) && palette.selected() == 1 &&
+            palette.handle_key(keys::enter) && palette_pick == 1;
+        // Sorted order is app-registration order at empty query.
+        const bool pal_paint_ready = pal_ok && pal_fuzzy_ok && pal_key_ok;
+
+        const Size pal_size = palette.measure({320, 240});
+        palette.layout(Rect{0, 30, pal_size.width, pal_size.height});
+        canvas.fill_rect(screen, bg);
+        palette.paint(canvas);
+        const Rect field = palette.input_rect();
+        const bool pal_paint_ok =
+            pal_paint_ready &&
+            target.get_pixel(static_cast<hcpp::u32>(palette.bounds().x +
+                                                    palette.bounds().w / 2),
+                             static_cast<hcpp::u32>(palette.bounds().y + 2)) ==
+                c_elev &&
+            target.get_pixel(static_cast<hcpp::u32>(field.right() - 8),
+                             static_cast<hcpp::u32>(field.y +
+                                                    field.h / 2)) ==
+                canvas.color(theme.surface_sunk);
+        // Outside-press asks for dismissal.
+        palette_dismissed = false;
+        const bool pal_dismiss_ok =
+            palette.handle_mouse(Point{5, 5}, PaletteMouse::Down) &&
+            palette_dismissed;
+        if (!pal_paint_ok || !pal_dismiss_ok) {
+            ok = false;
+        }
+        serial::write("w2 palette=");
+        serial::write_dec32(pal_paint_ok && pal_dismiss_ok ? 1 : 0);
+        serial::write("\r\n");
+
+        // --- ContextMenu: DropdownMenu-backed, picks ids, dismiss ---
+        static ContextMenu ctx;
+        static hcpp::u32 ctx_pick = 0;
+        ctx.set_screen(screen);
+        const ContextMenu::Item ctx_items[] = {
+            {"Open", 1, 0},
+            {nullptr, 0, menu_f_separator},
+            {"Rename", 2, menu_f_disabled},
+            {"Delete", 3, menu_f_destructive},
+        };
+        bool ctx_ok =
+            ctx.open_at(Point{20, 60}, ctx_items, 4, &wave2_ctx_pick,
+                        &ctx_pick) &&
+            ctx.is_open() && ctx.menu_rect().x == 20 &&
+            ctx.menu_rect().y == 60 && ctx.menu().item_count() == 4 &&
+            ctx.highlighted() == 0;
+        // Down skips separator+disabled -> row 3; Enter picks id 3.
+        ctx_pick = 0;
+        ctx_ok = ctx_ok && ctx.handle_key(keys::down) &&
+                 ctx.highlighted() == 3 &&
+                 ctx.handle_key(keys::enter) && !ctx.is_open() &&
+                 ctx_pick == 3;
+        // Re-open for paint + outside-dismiss probes.
+        ctx.open_at(Point{20, 60}, ctx_items, 4, &wave2_ctx_pick,
+                    &ctx_pick);
+        ctx.layout(Rect{});
+        canvas.fill_rect(screen, bg);
+        ctx.paint(canvas);
+        const Rect cr = ctx.menu_rect();
+        const bool ctx_paint_ok =
+            target.get_pixel(static_cast<hcpp::u32>(cr.x + cr.w / 2),
+                             static_cast<hcpp::u32>(cr.y + 3)) == c_card;
+        const bool ctx_outside_ok =
+            ctx.handle_mouse(Point{300, 230}, MenuMouse::Down) &&
+            !ctx.is_open();
+        if (!ctx_ok || !ctx_paint_ok || !ctx_outside_ok) {
+            ok = false;
+        }
+        serial::write("w2 ctxmenu=");
+        serial::write_dec32((ctx_ok && ctx_paint_ok && ctx_outside_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+
+        // --- Select: closed trigger, popup opens, commit sets value ---
+        static Select select{"Theme"};
+        static hcpp::size_t select_changed = Select::no_selection;
+        select.clear_options();
+        select.set_on_change(&wave2_select_change, &select_changed);
+        select.set_screen(screen);
+        bool sel_ok = select.add_option("Dark") &&
+                      select.add_option("Light") &&
+                      select.option_count() == 2 &&
+                      select.selected() == Select::no_selection &&
+                      select.value().size() == 5;  // "Theme" placeholder
+        select.layout(Rect{10, 100, 120, Select::trigger_height});
+        canvas.fill_rect(screen, bg);
+        select.paint(canvas);
+        const bool sel_closed_ok =
+            target.get_pixel(15, 110) == canvas.color(theme.secondary) &&
+            !select.is_open();
+        // Press-release on the trigger opens the popup.
+        sel_ok = sel_ok &&
+                 select.handle_mouse(Point{20, 110}, SelectMouse::Down) &&
+                 select.handle_mouse(Point{20, 110}, SelectMouse::Up) &&
+                 select.is_open() &&
+                 select.popup_rect().y == 100 + Select::trigger_height;
+        // Down -> row 1 ("Light"), Enter commits + closes.
+        select_changed = Select::no_selection;
+        sel_ok = sel_ok && select.on_key(keys::down) &&
+                 select.on_key(keys::enter) && !select.is_open() &&
+                 select.selected() == 1 && select_changed == 1 &&
+                 select.value().size() == 5 && select.value()[0] == 'L' &&
+                 select.value()[1] == 'i';
+        // Paint the committed state: trigger shows the value.
+        canvas.fill_rect(screen, bg);
+        select.paint(canvas);
+        const bool sel_paint_ok =
+            target.get_pixel(15, 110) == canvas.color(theme.secondary);
+        if (!sel_ok || !sel_closed_ok || !sel_paint_ok) {
+            ok = false;
+        }
+        serial::write("w2 select=");
+        serial::write_dec32((sel_ok && sel_closed_ok && sel_paint_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+
+        // --- MenuBar: titles, open via click, switch, pick ---
+        static MenuBar bar;
+        static hcpp::u32 bar_pick = 0;
+        bar.clear_menus();
+        bar.set_on_menu(&wave2_menubar_fill, nullptr);
+        bar.set_on_select(&wave2_menubar_select, &bar_pick);
+        bar.set_screen(screen);
+        bool bar_ok = bar.add_menu("File") && bar.add_menu("Edit") &&
+                      bar.menu_count() == 2;
+        bar.layout(Rect{0, 0, 200, MenuBar::bar_height});
+        const Rect file_title = bar.title_rect(0);
+        bar_ok = bar_ok && !file_title.empty() &&
+                 bar.title_at({file_title.x + 2, file_title.y + 2}) == 0;
+        // Press on "File" opens its popup anchored under the title.
+        bar_ok = bar_ok &&
+                 bar.handle_mouse(Point{file_title.x + 4, file_title.y + 4},
+                                  MenuMouse::Down) &&
+                 bar.is_open() && bar.open_menu_index() == 0 &&
+                 bar.popup_rect().y == file_title.bottom();
+        // Right switches to "Edit"; Enter commits item 0 of menu 1.
+        bar_pick = 0;
+        bar_ok = bar_ok && bar.handle_key(keys::right) &&
+                 bar.open_menu_index() == 1 &&
+                 bar.handle_key(keys::enter) && !bar.is_open() &&
+                 bar_pick == 100;
+        // Reopen + paint probes: card bar, highlighted title wash.
+        bar.open_menu(0);
+        canvas.fill_rect(screen, bg);
+        bar.paint(canvas);
+        const bool bar_paint_ok =
+            target.get_pixel(file_title.x + file_title.w / 2,
+                             file_title.y) == c_card &&
+            target.get_pixel(file_title.x + 4, file_title.y + 15) ==
+                canvas.color(theme.secondary);
+        const bool bar_close_ok =
+            bar.handle_key(27) && !bar.is_open();
+        if (!bar_ok || !bar_paint_ok || !bar_close_ok) {
+            ok = false;
+        }
+        serial::write("w2 menubar=");
+        serial::write_dec32((bar_ok && bar_paint_ok && bar_close_ok)
+                                ? 1
+                                : 0);
+        serial::write("\r\n");
+
+        // --- ScrollArea: clip, thumb geometry, wheel/key/drag scroll ---
+        static ScrollArea area;
+        static Box content(Size{60, 200}, 0x336699);
+        area.set_content(&content);
+        area.layout(Rect{200, 60, 80, 60});
+        bool sc_ok = area.scrollable() && area.max_scroll() == 140 &&
+                     area.scroll() == 0 &&
+                     area.content()->bounds().y == 60;
+        const Rect thumb0 = area.thumb_rect();
+        sc_ok = sc_ok && !thumb0.empty() && thumb0.h == 24 &&
+                thumb0.w == ScrollArea::bar_width - 4;
+        // Wheel/key scroll clamps and relayouts the content.
+        sc_ok = sc_ok && area.scroll_by(50) && area.scroll() == 50 &&
+                area.content()->bounds().y == 10 &&
+                area.scroll_by(200) && area.scroll() == 140 &&
+                !area.scroll_by(10) &&
+                area.content()->bounds().y == -80;
+        sc_ok = sc_ok && area.handle_key(keys::up) &&
+                area.scroll() == 140 - ScrollArea::scroll_step;
+        // Thumb drag: grab then move down 10 track px.
+        area.layout(Rect{200, 60, 80, 60});
+        const hcpp::i32 scroll_before = area.scroll();
+        const Rect thumb = area.thumb_rect();
+        const bool drag_ok =
+            area.handle_mouse(Point{thumb.x + 2, thumb.y + 4},
+                              ScrollMouse::Down) &&
+            area.grabbed() &&
+            area.handle_mouse(Point{thumb.x + 2, thumb.y + 14},
+                              ScrollMouse::Move) &&
+            area.scroll() > scroll_before &&
+            area.handle_mouse(Point{thumb.x + 2, thumb.y + 14},
+                              ScrollMouse::Up) &&
+            !area.grabbed();
+        // Paint: rail hairline + thumb pixels inside the track.
+        canvas.fill_rect(screen, bg);
+        area.paint(canvas);
+        const Rect rail = area.track_rect();
+        const Rect th = area.thumb_rect();
+        const bool sc_paint_ok =
+            target.get_pixel(static_cast<hcpp::u32>(rail.x),
+                             static_cast<hcpp::u32>(rail.y + 10)) ==
+                canvas.color(theme.border) &&
+            target.get_pixel(static_cast<hcpp::u32>(th.x + th.w / 2),
+                             static_cast<hcpp::u32>(th.y + th.h / 2)) ==
+                c_muted;
+        // Clip: content paints inside the viewport but never outside
+        // the area bounds.
+        area.layout(Rect{200, 60, 80, 60});
+        canvas.fill_rect(screen, bg);
+        area.paint_tree(canvas);
+        const bool sc_clip_ok =
+            target.get_pixel(205, 65) ==
+                canvas.color(content.fill_rgb()) &&
+            target.get_pixel(205, 118) ==
+                canvas.color(content.fill_rgb()) &&
+            target.get_pixel(205, 121) == bg;
+        if (!sc_ok || !drag_ok || !sc_paint_ok || !sc_clip_ok) {
+            ok = false;
+        }
+        serial::write("w2 scroll=");
+        serial::write_dec32(
+            (sc_ok && drag_ok && sc_paint_ok && sc_clip_ok) ? 1 : 0);
+        serial::write("\r\n");
+
+        serial::write_line(ok ? "widgets w2=ok" : "widgets w2=fail");
+        return ok;
+    }
+
+    bool reskin_selftest() noexcept {
+        // Reskin v2 verification (issue #177 follow-up): the desktop
+        // chrome repaint routes every surface through the token tables
+        // and shared rui_* paint, so probe that plumbing here — token
+        // projection, two-stop shadow recipes, panel fill/border and
+        // the Type-3 top edge on both palettes.
+        static hcpp::u8 pixels[160 * 120 * 4] = {};
+        hcpp::graphics::Framebuffer target(pixels, 160, 120, 160 * 4, 32,
+                                           8, 16, 8, 8, 8, 0);
+        if (!target.valid()) {
+            return false;
+        }
+
+        const Theme& dark = theme_dark();
+        theme_set(dark);
+        const hui::HuiColors& dc = hui::colors();
+        bool tokens_ok =
+            dc.surface == dark.card &&
+            dc.surface_sunk == dark.surface_sunk &&
+            dc.surface_elev == dark.secondary &&
+            dc.border == dark.border &&
+            dc.border_strong == dark.border_strong &&
+            dc.accent_soft == dark.accent_soft &&
+            dc.accent_soft_alpha != 0 && dc.scrim_alpha != 0 &&
+            dark.radius_xs == 4 && dark.radius_sm == 6 &&
+            dark.radius_md == 8 && dark.radius_lg == 12;
+
+        bool shadows_ok = true;
+        for (hcpp::u8 i = 0; i <= 5; ++i) {
+            const hui::HuiShadowRecipe& r =
+                hui::shadow_recipe(static_cast<hui::HuiShadowLevel>(i));
+            // Every elevation level carries a non-zero umbra; overlays
+            // (lg and up) also carry a real penumbra.
+            if (r.umbra.alpha == 0 ||
+                (i >= static_cast<hcpp::u8>(hui::HuiShadowLevel::Lg) &&
+                 r.penumbra.alpha == 0)) {
+                shadows_ok = false;
+            }
+        }
+
+        Canvas canvas(target);
+        const Rect screen{0, 0, 160, 120};
+        const Rect box{40, 40, 80, 50};
+        canvas.fill_rect(screen, canvas.color(dark.bg));
+        rui_panel(canvas, box, rui_elev_panel);
+        const bool dark_panel_ok =
+            target.get_pixel(80, 65) == canvas.color(dc.surface_elev) &&
+            target.get_pixel(80, 40) == canvas.color(dc.border) &&
+            target.get_pixel(40, 65) == canvas.color(dc.border);
+
+        theme_set(theme_light());
+        const hui::HuiColors& lc = hui::colors();
+        canvas.fill_rect(screen, canvas.color(theme_light().bg));
+        rui_panel(canvas, box, rui_elev_panel);
+        const bool light_panel_ok =
+            lc.surface == theme_light().card &&
+            lc.border == theme_light().border &&
+            target.get_pixel(80, 65) == canvas.color(lc.surface_elev) &&
+            target.get_pixel(80, 40) == canvas.color(lc.border);
+        theme_set(dark);
+
+        const bool ok = tokens_ok && shadows_ok && dark_panel_ok &&
+                        light_panel_ok;
+        serial::write("reskin tokens=");
+        serial::write(tokens_ok ? "ok" : "fail");
+        serial::write(" shadows=");
+        serial::write(shadows_ok ? "ok" : "fail");
+        serial::write(" panels=");
+        serial::write_line(dark_panel_ok && light_panel_ok ? "ok"
+                                                           : "fail");
+        serial::write_line(ok ? "reskin v2=ok" : "reskin v2=fail");
         return ok;
     }
 

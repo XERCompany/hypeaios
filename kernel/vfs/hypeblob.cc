@@ -2,7 +2,9 @@
 
 #include "hcpp/memory.hpp"
 #include "kernel/ata.h"
+#include "kernel/block/blockdev.h"
 #include "kernel/vfs/hypefs.h"
+#include "kernel/vfs/hypefs_internal.h"
 
 namespace {
 
@@ -18,9 +20,10 @@ namespace {
     constexpr hcpp::u32 dir_list_cap = 64;
     constexpr hcpp::u32 walk_max_depth = hype::vfs::hypepath_max_components;
 
-    // Sync-time cap for the on-disk region. tools/mkimage.py writes the blob
-    // at LBA 4129 followed by sparse zeros out to ~1.1 GiB, so 4 MiB stays
-    // far inside the image while covering the full memfs (~2.5 MiB).
+    // Sync-time cap for the on-disk region. tools/mkimage.py reserves the
+    // full 8192-sector window at LBA 8258 for the blob (inside the GPT
+    // "HypeAI data" partition), so 4 MiB always fits while covering the
+    // full memfs (~2.5 MiB).
     constexpr hcpp::u64 region_max_bytes = 4ull << 20;
 
     // Static buffers: the payload is read once at boot, so BSS scratch space
@@ -42,6 +45,7 @@ namespace {
     hype::vfs::FsStat dir_listing[walk_max_depth * dir_list_cap];
     hcpp::u32 pending_count = 0;
     bool blob_mounted = false;
+    bool io_active = false;
 
     hcpp::u32 le32(const hcpp::u8* p) noexcept {
         return static_cast<hcpp::u32>(p[0]) |
@@ -88,8 +92,7 @@ namespace {
         while (remaining != 0) {
             const hcpp::u32 count =
                 remaining < read_chunk ? remaining : read_chunk;
-            if (!hype::ata::ata_pio_read(static_cast<hcpp::u32>(lba), out,
-                                        static_cast<hcpp::u8>(count))) {
+            if (!hype::block::block_read(lba, out, count)) {
                 return false;
             }
             lba += count;
@@ -107,9 +110,7 @@ namespace {
         while (remaining != 0) {
             const hcpp::u32 count =
                 remaining < write_chunk ? remaining : write_chunk;
-            if (!hype::ata::ata_write_sectors(static_cast<hcpp::u32>(lba),
-                                              data,
-                                              static_cast<hcpp::u8>(count))) {
+            if (!hype::block::block_write(lba, data, count)) {
                 return false;
             }
             lba += count;
@@ -127,8 +128,7 @@ namespace {
             hype::vfs::hypeblob_data_lba + offset / sector_size;
         const hcpp::u32 sectors = bytes / sector_size;
         for (hcpp::u32 s = 0; s < sectors; ++s) {
-            if (!hype::ata::ata_pio_read(static_cast<hcpp::u32>(lba + s),
-                                         verify_buf, 1)) {
+            if (!hype::block::block_read(lba + s, verify_buf, 1)) {
                 return false;
             }
             if (hcpp::compare(verify_buf, data + s * sector_size,
@@ -247,14 +247,14 @@ namespace hype::vfs {
 
     BlobMount hypeblob_mount() noexcept {
         BlobMount out{};
-        out.ata_ok = hype::ata::ata_present();
+        out.ata_ok = hype::block::block_present();
         if (!out.ata_ok) return out;
 
         // Logs "ata model=... sectors=N"; informational only.
         hype::ata::AtaInfo ident{};
-        hype::ata::ata_identify(ident);
+        hype::block::block_identify(ident);
 
-        if (!hype::ata::ata_pio_read(hypeblob_data_lba, header_buf, 1)) {
+        if (!hype::block::block_read(hypeblob_data_lba, header_buf, 1)) {
             return out;
         }
         out.lba_ok = true;
@@ -272,13 +272,17 @@ namespace hype::vfs {
         // rewrite: enable hypeblob_sync() from here on.
         blob_mounted = true;
         if (header_sectors > 1 &&
-            !hype::ata::ata_pio_read(hypeblob_data_lba + 1,
+            !hype::block::block_read(hypeblob_data_lba + 1,
                                      header_buf + sector_size,
-                                     static_cast<hcpp::u8>(header_sectors - 1))) {
+                                     header_sectors - 1)) {
             return out;
         }
 
         fs_mkdir("HYPEOS://S/data");
+        // mount_file() routes through fs_mkdir/fs_write which mark the
+        // memfs dirty; io_active keeps the write-through auto-sync from
+        // re-entering the blob region while we are still reading it.
+        io_active = true;
         for (hcpp::u32 i = 0; i < count; ++i) {
             hcpp::u8* entry = header_buf + 16 + i * entry_size;
             const char* name = reinterpret_cast<const char*>(entry);
@@ -296,6 +300,7 @@ namespace hype::vfs {
                 out.bytes += size;
             }
         }
+        io_active = false;
         return out;
     }
 
@@ -303,7 +308,10 @@ namespace hype::vfs {
         // Guard: never write before a valid on-disk blob has been seen, so
         // boot-time fs_write()s (hxer installs, seeds) cannot clobber the
         // region before mount.
-        if (!blob_mounted || !hype::ata::ata_present()) return false;
+        if (!blob_mounted || !hype::block::block_present() || io_active) {
+            return false;
+        }
+        io_active = true;
 
         // Collect persistable files. U:* -> "u/<path>", T:* -> "t/<path>",
         // S:/data subtree -> "<path>" (the mount routing's inverse). Other
@@ -379,8 +387,16 @@ namespace hype::vfs {
                  verify_sectors(0, header_buf,
                                 header_sectors * sector_size);
         }
-        if (!hype::ata::ata_flush_cache()) ok = false;
+        if (!hype::block::block_flush()) ok = false;
+        io_active = false;
+        if (ok) {
+            // Verified write-back landed: drop the memfs dirty bits so
+            // the write-through layer does not re-sync the same state.
+            hype::vfs::detail::fs_mark_clean();
+        }
         return ok;
     }
+
+    bool hypeblob_io_active() noexcept { return io_active; }
 
 }

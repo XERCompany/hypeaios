@@ -3,13 +3,22 @@
 #include "kernel/acpi/acpi.h"
 #include "kernel/acpi/apic.h"
 #include "kernel/acpi/madt.h"
+#include "kernel/arch/x86/apic.h"
+#include "kernel/arch/x86/smp.h"
 #include "kernel/core_services.h"
+#include "kernel/firewire/firewirebus.h"
+#include "kernel/guard/guardapi.h"
 #include "kernel/interrupts/idt.h"
+#include "kernel/klog.h"
+#include "kernel/kvm/kvm.h"
 #include "kernel/memory/pmm.h"
 #include "kernel/memory/vmm.h"
 #include "kernel/pci/pci.h"
+#include "kernel/rng/entropy.h"
 #include "kernel/sched/context.h"
 #include "kernel/sched/scheduler.h"
+#include "kernel/time/timer.h"
+#include "kernel/usb/xhci.h"
 #include "kernel/video/videoclient.h"
 #include "kernel/video/videocoretest.h"
 #include "kernel/video/videovirtual.h"
@@ -62,6 +71,40 @@ namespace hype::runtime {
             current.apic_base = acpi::apic_info().apic_base;
             return true;
         }
+        bool smp_enter(void*) noexcept {
+            // Runs after interrupts.foundation (the LAPIC MMIO window
+            // carries the INIT-SIPI-SIPI IPIs) and after time.timer
+            // (uptime_ns backs the inter-IPI delays and the bounded
+            // started-flag wait). Never fails the boot: on a 1-CPU
+            // machine or with no live LAPIC it just prints
+            // "smp cpus=1" and returns false internally.
+            x86::smp_initialize();
+            return true;
+        }
+        bool usb_enter(void*) noexcept {
+            // Runs after interrupts.foundation (PIT ticks drive all the
+            // bounded TRB waits) and after pci.scan + memory.pmm. USB is
+            // optional hardware: usb_initialize() always returns so this
+            // stage can never fail the boot.
+            usb::usb_initialize();
+            return true;
+        }
+        bool kvm_enter(void*) noexcept {
+            // Runs after memory.pmm (VMXON/VMCS regions come from the
+            // PMM). Never fails the boot: VMX is optional hardware and
+            // plain QEMU (-cpu qemu64) doesn't expose it.
+            kvm::kvm_initialize();
+            return true;
+        }
+
+        bool firewire_enter(void*) noexcept {
+            // Runs after pci.scan + memory.pmm (DMA buffers) and
+            // interrupts.foundation + time.timer (bounded waits). FW is
+            // optional hardware: fw_initialize() prints dev=absent and
+            // returns so this stage can never fail the boot.
+            fw::fw_initialize();
+            return true;
+        }
         bool context_enter(void*) noexcept {
             current.context_switch_ready = sched::context_selftest();
             sched::scheduler_initialize();
@@ -77,15 +120,55 @@ namespace hype::runtime {
             interrupts::pit_initialize(100);
             interrupts::keyboard_initialize();
             interrupts::mouse_initialize();
-            interrupts::pic_unmask(0);
-            interrupts::pic_unmask(1);
-            // IRQ12 lives on the slave PIC; the cascade line (master
-            // IRQ2) must be unmasked for slave IRQs to be delivered.
-            interrupts::pic_unmask(2);
-            interrupts::pic_unmask(12);
+            // irq_enable() drives the 8259 pair while the PIC path is
+            // live. IRQ12 lives on the slave PIC; the cascade line
+            // (master IRQ2) must be unmasked for slave IRQs to arrive.
+            interrupts::irq_enable(0);
+            interrupts::irq_enable(1);
+            interrupts::irq_enable(2);
+            interrupts::irq_enable(12);
             interrupts::interrupts_enable();
+            // Try to hand the interrupt path to LAPIC + IOAPIC. On
+            // success the 8259 pair is masked and the same irq_enable()
+            // calls open the lines through IOAPIC redirection entries
+            // instead; on failure the PIC path above keeps running.
+            if (x86::apic_initialize()) {
+                current.apic_active = true;
+                interrupts::irq_enable(1);
+                interrupts::irq_enable(12);
+            }
             current.interrupts_ready = interrupts::interrupts_initialized();
             return current.interrupts_ready;
+        }
+        bool timer_enter(void*) noexcept {
+            // Runs after acpi.discover (needs the HPET table) and after
+            // interrupts.foundation (enables the PIT-tick calibration
+            // fallback). Never fails the boot: the PIT tick path remains
+            // usable for sleep/idle even with no HPET and no TSC.
+            const bool hires = time::timer_initialize();
+            current.hires_time_ready = hires;
+            current.time_source = static_cast<hcpp::u8>(time::time_source());
+            klog::set_timestamps(true);
+            return true;
+        }
+        bool rng_enter(void*) noexcept {
+            // Runs after pci.scan + memory.pmm (virtio-rng vring/buffer)
+            // and time.timer (uptime_ms backs the reseed interval).
+            // Never fails the boot: every source is optional hardware
+            // and the pool still seeds from weak stirs on a bare CPU.
+            rng::entropy_initialize();
+            return true;
+        }
+        bool guard_enter(void*) noexcept {
+            // Runs after sched.context (60): HypeGuard needs nothing
+            // but serial — no memory, irq or fs dependency — and the
+            // policy must be live before the later boot stages start
+            // touching the VFS so their fs ops pass the gate. Its own
+            // landlock selftest works with the fs still uninitialized:
+            // a denied path returns AccessDenied straight from the
+            // hypefs.cc choke point, an allowed path just falls
+            // through to the empty table.
+            return guard::guard_runtime_init();
         }
 
         RuntimeStage core_stage{"core.services", 10, core_enter, nullptr, StageState::Pending};
@@ -94,7 +177,14 @@ namespace hype::runtime {
         RuntimeStage vmm_stage{"memory.vmm", 35, vmm_enter, nullptr, StageState::Pending};
         RuntimeStage acpi_stage{"acpi.discover", 40, acpi_enter, nullptr, StageState::Pending};
         RuntimeStage interrupt_stage{"interrupts.foundation", 50, interrupt_enter, nullptr, StageState::Pending};
+        RuntimeStage timer_stage{"time.timer", 55, timer_enter, nullptr, StageState::Pending};
+        RuntimeStage smp_stage{"smp.ap", 56, smp_enter, nullptr, StageState::Pending};
+        RuntimeStage usb_stage{"usb.xhci", 57, usb_enter, nullptr, StageState::Pending};
+        RuntimeStage kvm_stage{"kvm.vmx", 58, kvm_enter, nullptr, StageState::Pending};
+        RuntimeStage firewire_stage{"firewire.ohci", 59, firewire_enter, nullptr, StageState::Pending};
         RuntimeStage context_stage{"sched.context", 60, context_enter, nullptr, StageState::Pending};
+        RuntimeStage rng_stage{"rng.entropy", 61, rng_enter, nullptr, StageState::Pending};
+        RuntimeStage guard_stage{"guard.hypeguard", 62, guard_enter, nullptr, StageState::Pending};
     }  // namespace
 
     void initialize() noexcept {
@@ -108,7 +198,14 @@ namespace hype::runtime {
         register_stage(vmm_stage);
         register_stage(acpi_stage);
         register_stage(interrupt_stage);
+        register_stage(timer_stage);
+        register_stage(smp_stage);
+        register_stage(usb_stage);
+        register_stage(kvm_stage);
+        register_stage(firewire_stage);
         register_stage(context_stage);
+        register_stage(rng_stage);
+        register_stage(guard_stage);
         current.stages_registered = stage_count;
     }
 

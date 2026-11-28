@@ -2,6 +2,7 @@
 
 #include "kernel/gfx/hypegfx.h"
 #include "kernel/ui/canvas.h"
+#include "kernel/ui/huitokens.h"
 #include "kernel/ui/theme.h"
 
 namespace hype::ui {
@@ -191,6 +192,18 @@ namespace hype::ui {
                            static_cast<hcpp::u8>(alpha / 2));
     }
 
+    void rui_glow(Canvas& canvas, Rect rect, hcpp::i32 radius, hcpp::u32 rgb,
+                  hcpp::u8 alpha) noexcept {
+        if (rect.empty() || alpha == 0) {
+            return;
+        }
+        // glow = zero-offset tinted soft shadow: compensate for the
+        // raster's built-in 2 + blur / 3 drop so the halo hugs the rect.
+        constexpr hcpp::i32 blur = 10;
+        const Rect shifted = rect.translated(Point{0, -(2 + blur / 3)});
+        gfx::gfx_soft_shadow_tinted(canvas, shifted, radius, blur, alpha, rgb);
+    }
+
     void rui_panel(Canvas& canvas, Rect rect, hcpp::u32 elevation) noexcept {
         if (rect.empty()) {
             return;
@@ -204,17 +217,30 @@ namespace hype::ui {
             elevation = rui_elev_window;
         }
         const hcpp::i32 radius = static_cast<hcpp::i32>(theme.radius_lg);
-        const bool dark = dark_surface();
-        if (elevation > 0) {
-            // One big soft diffused shadow: wide blur, ~16% opacity.
-            rui_shadow(canvas, rect, radius,
-                       6 + static_cast<hcpp::i32>(elevation) * 4,
-                       static_cast<hcpp::u8>(dark ? 18 + elevation * 5
-                                                 : 24 + elevation * 14));
+        // HypeUI v2 (issue #177): flat surface + hairline border; the
+        // two-stop shadow scale carries elevation — controls sh-xs,
+        // cards/panels at rest sh-sm..lg, dialogs sh-xl, windows
+        // sh-2xl. Rest never exceeds sm for controls, overlays never
+        // drop below lg.
+        if (elevation == rui_elev_control) {
+            hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Xs);
+        } else if (elevation == rui_elev_card) {
+            hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Sm);
+        } else if (elevation == rui_elev_panel) {
+            hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Lg);
+        } else if (elevation == rui_elev_dialog) {
+            hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Xl);
+        } else if (elevation >= rui_elev_window) {
+            hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Xxl);
         }
-        rui_rounded_gradient(canvas, rect, radius, rui_lift(theme.card, elevation),
-                             theme.card);
+        const hcpp::u32 fill = elevation >= rui_elev_panel
+                                   ? hui::colors().surface_elev
+                                   : hui::colors().surface;
+        canvas.fill_rounded_rect(rect, radius, canvas.color(fill));
         canvas.stroke_rounded_rect(rect, radius, canvas.color(theme.border));
+        // Dark theme Type-3 hybrid: 1px light top edge separates the
+        // card from its own shadow.
+        hui::draw_top_edge(canvas, rect, radius);
     }
 
     void rui_card(Canvas& canvas, Rect rect) noexcept {
@@ -228,11 +254,9 @@ namespace hype::ui {
         }
         const Theme& theme = theme_active();
         const hcpp::i32 radius = static_cast<hcpp::i32>(theme.radius_md);
-        const bool dark = dark_surface();
-        // Dark surfaces get a faint soft shadow; luminosity does the lifting.
-        rui_shadow(canvas, rect, radius, dark ? 8 : 4, dark ? 18 : 36);
-        rui_rounded_gradient(canvas, rect, radius, rui_lift(fill_rgb, 1),
-                             rui_shade(fill_rgb, 5));
+        // HypeUI controls: shadow-xs, flat fill, hairline border.
+        hui::draw_shadow(canvas, rect, radius, hui::HuiShadowLevel::Xs);
+        canvas.fill_rounded_rect(rect, radius, canvas.color(fill_rgb));
         canvas.stroke_rounded_rect(rect, radius, canvas.color(border_rgb));
     }
 
