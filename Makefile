@@ -25,11 +25,11 @@ CFLAGS := --target=$(TRIPLE) -Os -ffreestanding -fno-builtin \
 	-DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_OMIT_WAL -DSQLITE_OMIT_UTF16 \
 	-DSQLITE_OMIT_FOREIGN_KEY -DSQLITE_DEFAULT_MEMSTATUS=0
 
-CC_SOURCES := $(shell find hcpp kernel -name '*.cc' 2>/dev/null | sort)
+CC_SOURCES := $(shell find hcpp kernel -name '*.cc' ! -path 'kernel/userland/programs/*' 2>/dev/null | sort)
 CC_OBJECTS := $(patsubst %.cc,$(BUILD)/%.o,$(CC_SOURCES))
 C_SOURCES := $(shell find third_party -name '*.c' 2>/dev/null | sort)
 C_OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(C_SOURCES))
-ASM_SOURCES := $(shell find kernel \( -name '*.asm' -o -name '*.S' \) ! -path 'kernel/entry.asm' 2>/dev/null | sort)
+ASM_SOURCES := $(shell find kernel \( -name '*.asm' -o -name '*.S' \) ! -path 'kernel/entry.asm' ! -path 'kernel/userland/programs/*' 2>/dev/null | sort)
 ASM_OBJECTS := $(patsubst %.asm,$(BUILD)/%.o,$(patsubst %.S,$(BUILD)/%.o,$(ASM_SOURCES)))
 FONT_OBJECTS := $(BUILD)/fonts/hypeai-8x16_hpf.o
 KERNEL_OBJECTS := $(BUILD)/entry.o $(CC_OBJECTS) $(C_OBJECTS) $(ASM_OBJECTS) $(FONT_OBJECTS)

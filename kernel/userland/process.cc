@@ -87,8 +87,10 @@ namespace hype::userland {
         shared_zero[1] = 0;
         bool mapped = true;
         for (hcpp::u32 pg = 0; pg < code_pages && mapped; ++pg) {
+            // writable=true: the image pages carry the program's
+            // bss/data beside the code, not only read-only text.
             mapped = memory::vmm_map_page_in_root(space, user_code_va + pg * memory::page_size,
-                                                  code_phys + pg * memory::page_size, false,
+                                                  code_phys + pg * memory::page_size, true,
                                                   true, true);
         }
         mapped = mapped &&
@@ -109,7 +111,9 @@ namespace hype::userland {
         p.code_phys = code_phys;
         p.stack_phys = stack_phys;
         auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
-        for (hcpp::size_t i = 0; i < code_pages * memory::page_size; ++i) dst[i] = 0x90;
+        // zero-fill, not a nop sled: memory past the image end is the
+        // program's bss - compiled hcpp programs require it zeroed.
+        for (hcpp::size_t i = 0; i < code_pages * memory::page_size; ++i) dst[i] = 0;
         const auto* src = reinterpret_cast<const hcpp::u8*>(image);
         for (hcpp::size_t i = 0; i < image_size; ++i) dst[i] = src[i];
         ++used;

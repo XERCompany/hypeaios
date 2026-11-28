@@ -2,6 +2,7 @@
 #include "kernel/userland/hxeru.h"
 
 #include "kernel/serial.hpp"
+#include "kernel/userland/hxercpp.h"
 #include "kernel/userland/hxerhello.h"
 #include "kernel/userland/process.h"
 
@@ -61,8 +62,27 @@ namespace hype::userland {
         serial::write(magic ? "ok" : "fail");
         serial::write(" write=");
         serial::write(write_count ? "ok" : "fail");
-        serial::write(ok ? "\r\n" : " cleanup=fail\r\n");
-        return ok;
+
+        // C++ proof: hxercpp is a clang-compiled HypeAICode++ program
+        // (channel/print/heap userland surface) linked flat and run as
+        // a ring3 process - it writes its greeting through channel_write,
+        // exercises the userland heap over channel alloc/free and stores
+        // 'XPCC'/'HEAP'/done proof values into the shared page.
+        bool cpp_ok = false;
+        const hcpp::u32 pid2 = process_create_hxeru(hxercpp_image, hxercpp_image_size);
+        if (pid2 != 0) {
+            const hcpp::u32 rc2 = process_execute_threaded(pid2);
+            Process* q = process_find(pid2);
+            if (rc2 == 1 && q != nullptr && q->shared_phys != 0) {
+                const auto* s2 = reinterpret_cast<const hcpp::u32*>(q->shared_phys);
+                cpp_ok = s2[0] == 0x58504343 && s2[1] == 0x48454150 && s2[2] == 1;
+            }
+            cpp_ok = cpp_ok && process_destroy(pid2);
+        }
+        serial::write(" cpp=");
+        serial::write(cpp_ok ? "ok" : "fail");
+        serial::write(ok && cpp_ok ? "\r\n" : " cleanup=fail\r\n");
+        return ok && cpp_ok;
     }
 
 }  // namespace hype::userland
