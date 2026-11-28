@@ -99,6 +99,11 @@ namespace hype::userland {
             out[i++] = 0xB2; out[i++] = 0x55;  // mov dl, 'U'
             out[i++] = 0xB8; out[i++] = 2; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 2
             out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            // channel_uptime — proves C++ service marshal: rax back to
+            // ring3 is stored into shared[2..3] and must be non-zero.
+            out[i++] = 0xB8; out[i++] = 4; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 4
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x08;  // mov [rbx+8], rax
             out[i++] = 0xC7; out[i++] = 0x03;
             for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_lo >> (8 * b));
             out[i++] = 0xC7; out[i++] = 0x43; out[i++] = 0x04;
@@ -121,11 +126,13 @@ namespace hype::userland {
         bool magic = false;
         if (p != nullptr && p->shared_phys != 0) {
             const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
-            magic = s[0] == 0x48595045 && s[1] == 0x47415445;
+            magic = s[0] == 0x48595045 && s[1] == 0x47415445 && s[2] != 0;
         }
         const bool ok = ran && magic;
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
+        serial::write(" svc-uptime=");
+        serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
         serial::write("\r\n");

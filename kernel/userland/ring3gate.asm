@@ -4,6 +4,7 @@ global hype_ring3_enter
 global hype_gate240
 global hype_ring3_saved_rsp
 global hype_ring3_saved_rip
+extern hype_gate_service
 
 section .data
 align 8
@@ -57,9 +58,41 @@ hype_gate240:
     cmp eax, 1
     je .close
     cmp eax, 2
-    jne .plain
+    jb .plain
+    je .putc
+    ; channel services 3+: marshal to the C++ dispatcher. rax must keep
+    ; the return value across the restore, so it is never pushed.
+    push r15
+    push r14
+    push r13
+    push r12
+    push rbp
+    push rdi
+    push rsi
+    push rdx
+    push rcx
+    push rbx
+    mov r14, rsp
+    and rsp, -16
+    mov edi, eax
+    mov esi, edx
+    call hype_gate_service
+    mov rsp, r14
+    pop rbx
+    pop rcx
+    pop rdx
+    pop rsi
+    pop rdi
+    pop rbp
+    pop r12
+    pop r13
+    pop r14
+    pop r15
+    iretq
+.putc:
     ; channel_putc: write dl to COM1 (0x3F8) — the kernel-owned debug
     ; channel; userland never touches the port itself (ring0 IOPL).
+.putc_body:
     push rax
     push rdx
     mov al, dl

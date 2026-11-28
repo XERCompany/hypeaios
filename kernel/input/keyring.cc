@@ -20,4 +20,12 @@ namespace hype::input {
     }
     hcpp::size_t keyring_count() noexcept { return count; }
     char keyring_peek(hcpp::size_t i) noexcept { return i < count ? keys[i] : 0; }
+
+    char keyring_pop() noexcept {
+        if (count == 0) return 0;
+        const char out = keys[0];
+        for (hcpp::size_t i = 1; i < count; ++i) keys[i - 1] = keys[i];
+        --count;
+        return out;
+    }
 }  // namespace hype::input
