@@ -40,7 +40,9 @@ namespace hype::sched {
         hcpp::u64 rsp;                  // hype_context_switch frame
         ThreadFn entry;
         void* arg;
-        hcpp::uintptr_t stack_base;     // 0 for the adopted boot/idle contexts
+        hcpp::uintptr_t stack_base;     // physical frames; 0 for adopted boot/idle contexts
+        hcpp::uintptr_t stack_va;        // high virtual base of usable stack; 0 = identity-mapped
+        hcpp::uintptr_t stack_guard_va;  // unmapped guard page base; 0 = no guard
         hcpp::u32 stack_pages;
         hcpp::u32 id;
         volatile hcpp::u32 state;       // ThreadState
@@ -78,6 +80,9 @@ namespace hype::sched {
 
     // The calling CPU's current thread, or nullptr before adoption.
     Thread* current() noexcept;
+
+    // Guarded-stack mechanism selftest (no thread spawned).
+    bool stack_guard_selftest() noexcept;
 
     // Timer-tick entry, invoked on every CPU from the IRQ0 handler
     // (interrupts already off). Safe before scheduler_initialize().

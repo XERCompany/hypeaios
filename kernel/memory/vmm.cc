@@ -77,7 +77,7 @@ namespace hype::memory {
     }
 
     bool vmm_map_page(hcpp::uintptr_t virtual_address, hcpp::uintptr_t physical_address, bool writable,
-                      bool user) noexcept {
+                      bool user, bool executable) noexcept {
         if (!initialized || (virtual_address % page_size) != 0 || (physical_address % page_size) != 0) return false;
         hcpp::u64* pml4 = table(current_cr3);
         hcpp::u64* pdpt = child_table_or_allocate(pml4, index_at(virtual_address, 39), true, user);
@@ -88,7 +88,8 @@ namespace hype::memory {
         if (pt == nullptr) return false;
         hcpp::u64& pte = pt[index_at(virtual_address, 12)];
         if ((pte & vmm_present) != 0) return false;
-        hcpp::u64 flags = vmm_present | (writable ? vmm_writable : 0) | (user ? vmm_user : 0);
+        hcpp::u64 flags = vmm_present | (writable ? vmm_writable : 0) | (user ? vmm_user : 0) |
+                          (executable ? 0 : vmm_noexec);
         pte = physical_address | flags;
         invalidate(virtual_address);
         return true;

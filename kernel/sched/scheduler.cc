@@ -61,19 +61,25 @@ namespace hype::sched {
             dst[i] = '\0';
         }
 
-        // Stack seed matching hype_context_switch's pop order:
-        // r15 r14 r13 r12 rbx rbp (zeros) then the ret target (entry).
+        // Initial context layout matching hype_context_switch's epilogue:
+        // FXSAVE image at the 16-aligned cookie, alloc-base back-pointer at
+        // [cookie+512], GP frame (r15..rbp zeros, then entry) 536 bytes up.
         hcpp::u64 seed_context(hcpp::uintptr_t base, hcpp::u32 pages,
                                void (*entry)() noexcept) noexcept {
-            auto* top = reinterpret_cast<hcpp::u64*>(
-                base + static_cast<hcpp::u64>(pages) * memory::page_size);
-            --top;
-            *top = reinterpret_cast<hcpp::u64>(entry);
-            for (int i = 0; i < 6; ++i) {
-                --top;
-                *top = 0;
-            }
-            return reinterpret_cast<hcpp::u64>(top);
+            const hcpp::u64 top = base + static_cast<hcpp::u64>(pages) * memory::page_size;
+            auto* frame = reinterpret_cast<hcpp::u64*>(top - 56);
+            for (int i = 0; i < 6; ++i) frame[i] = 0;
+            frame[6] = reinterpret_cast<hcpp::u64>(entry);
+            const hcpp::u64 alloc_base = reinterpret_cast<hcpp::u64>(frame) - 536;
+            const hcpp::u64 fx = alloc_base & ~static_cast<hcpp::u64>(15);
+            auto* fxmem = reinterpret_cast<hcpp::u8*>(fx);
+            for (hcpp::u32 i = 0; i < 512; ++i) fxmem[i] = 0;
+            fxmem[0] = 0x7F;   // FCW 0x037F
+            fxmem[1] = 0x03;
+            fxmem[24] = 0x80;  // MXCSR 0x1F80
+            fxmem[25] = 0x1F;
+            *reinterpret_cast<hcpp::u64*>(fx + 512) = alloc_base;
+            return fx;
         }
 
         // BSP idle thread body — reached via a seeded switch frame, so
@@ -299,6 +305,7 @@ namespace hype::sched {
 
     bool scheduler_selftest() noexcept {
         if (!initialized) scheduler_initialize();
+        if (!stack_guard_selftest()) return false;
 
         const hcpp::u64 switches_before = scheduler_context_switches();
         constexpr int worker_count = 4;

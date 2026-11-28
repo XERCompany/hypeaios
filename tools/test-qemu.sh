@@ -6,6 +6,7 @@ mkdir -p build
 rm -f build/test-serial.log build/qemu-monitor.sock build/qemu.pid
 
 qemu-system-x86_64 \
+  -cpu qemu64,+smep,+smap \
   -machine pc \
   -vga std \
   -drive format=raw,file=build/hypeai-os.img \
