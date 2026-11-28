@@ -163,6 +163,17 @@ namespace hype::sched {
         t->running_cpu = cpu_none;
         t->wake_at_ns = 0;
         t->ticks = 0;
+        // Slots are recycled: a slot previously owned by a ring3-carrying
+        // process thread still holds its cr3/rsp0/user_ctx. Without an
+        // explicit reset a fresh kernel thread inherits the dead process
+        // address space root — the scheduler then switches CR3 to a page
+        // that process_destroy already returned to the PMM, the very next
+        // instruction fetch misses every kernel mapping, and the machine
+        // triple-faults with no serial output (the silent post-boot
+        // reboot). Kernel threads must start with clean ring3 state.
+        t->rsp0 = 0;
+        t->cr3 = 0;
+        t->user_ctx = nullptr;
         copy_name(t->name, name);
         const hcpp::uintptr_t usable_base = stack_va != 0 ? stack_va : stack;
         t->rsp = seed_thread_stack(usable_base, thread_stack_pages, thread_entry);
