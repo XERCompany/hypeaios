@@ -12,6 +12,10 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
 |-----|----------|-----------|
 | 1 | `channel_close` | завершение user-контекста, возврат в kernel continuation |
 | 2 | `channel_putc` | вывод байта `dl` в kernel debug console (userland не трогает IO-порт) |
+| 3 | `channel_getc` | старший ascii из keyring в al, 0 когда пусто |
+| 4 | `channel_uptime` | монотонное время нс в rax |
+| 5 | `channel_random` | байт энтропии в al |
+| 6 | `channel_write` | строка в debug console: rdx=user ptr (64-бит), rcx=len (≤240), rax=записано |
 
 Нет POSIX-нумерации, нет copyin/out ABI в стиле Linux, нет таблицы
 системных вызовов. Расширение — по канальной модели (channels/capabilities).
@@ -20,10 +24,17 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
 
 - GDT ядра: user code 0x28/user data 0x20 (DPL3), TSS на селекторе 0x30,
   `rsp0` = выделенный ring0 interrupt stack.
-- `hype_ring3_enter` (userland/ring3gate.asm): fabricates iret frame
-  (cs=0x2B, ss=0x23, IF=1), сохраняет kernel continuation как setjmp.
-- `channel_close` возобновляет kernel continuation напрямую (не iret в
-  userland) — одноразовый переход; постоянная модель — через планировщик.
+- `hype_userland_enter_noreturn` (userland/ring3gate.asm): fabricates
+  iret frame (cs=0x2B, ss=0x23, IF=1) без continuation — поток не
+  возвращается. `channel_close` → `hype_gate_close` → `sched::exit()`:
+  выход есть смерть потока через планировщик.
+- Legacy `hype_ring3_enter` с setjmp-continuation сохранён для boot
+  smoke-теста (потоки без user_ctx).
+- **Вытеснение**: timer IRQ прерывает ring3 mid-execution; планировщик
+  переключает CR3 и rsp0 на каждой диспетчеризации (поля cr3/rsp0/
+  user_ctx в Thread). Несколько ring3-процессов исполняются конкурентно
+  в собственных адресных пространствах — boot-доказательство: serial
+  `.UV..TT` + `multiproc=ok preempt=ok irqspin=ok`.
 
 ## Процессы
 
@@ -32,16 +43,21 @@ POSIX/Linux. Вместо этого — фирменная модель **HypeA
 - User-память процессов: PML4 slot 4 (`0x0000020000000000+`) — canonical
   low half, пусто в kernel root, поэтому спуск аллоцирует per-process
   нижние таблицы и никогда не пишет в общие kernel-таблицы.
-- `process_execute`: CR3→clone, ring3, gate, CR3→kernel. Boot proof:
-  `process exec=ok owncr3-magic=ok`.
+- `process_execute_threaded` / `process_start_threaded`: процессы живут
+  на собственных scheduler-потоках, конкурентно. Boot proof: `process
+  exec=ok svc-write=ok multiproc=ok preempt=ok irqspin=ok`.
 
 ## Известные границы (следующие волны)
 
 1. Kernel mappings общие во всех CR3 (нет higher-half split) — процесс
    в ring3 физически не может читать kernel pages благодаря U/S-bit и
    SMAP/SMEP, но таблицы нижних уровней общие для kernel slots.
-2. ring3-процессы не вытесняются таймером — preemption ring3 требует
-   сохранения user-контекста из interrupt frame.
+2. ~~ring3 вытеснение~~ — РЕШЕНО (multiproc wave, PR #203/#204).
 3. usercopy без fault recovery — обращение к невалидной user-странице
    паникует; нужен exception fixup.
-4. Один rsp0 — per-process kernel stack переключение волной процессов.
+4. ~~Один rsp0~~ — РЕШЕНО: per-thread irq stack, переключается
+   планировщиком вместе с CR3.
+5. SMP тестируется на 1 CPU в QEMU-тестах; per-cpu данные и TLB
+   shootdown — следующие волны.
+6. Нет ELF loader — userland программы пока собираются машинным кодом
+   в selftest-блобах.
