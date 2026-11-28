@@ -274,6 +274,12 @@ namespace hype::hjs {
             {"var rv=[1,2,3].reverse();rv[0]*100+rv[2]", CK_NUM, 301, nullptr},
             {"[1,2].concat([3],4).length", CK_NUM, 4, nullptr},
             {"[1,2,3].map(function(x,i){return x+i;})[2]", CK_NUM, 5, nullptr},
+            // string additions
+            {"'  hi  '.trim()", CK_STR, 0, "hi"},
+            {"'hyper'.startsWith('hy')?1:0", CK_NUM, 1, nullptr},
+            {"'hyper'.endsWith('per')?1:0", CK_NUM, 1, nullptr},
+            {"'ab'.repeat(3)", CK_STR, 0, "ababab"},
+            {"'a-b-c'.replace('-','+')", CK_STR, 0, "a+b-c"},
             // arithmetic + precedence + doubles
             {"1 + 2 * 3", CK_NUM, 7, nullptr},
             {"10 / 4", CK_NUM, 2.5, nullptr},
