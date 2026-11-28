@@ -9,7 +9,8 @@
 extern "C" hcpp::u32 hype_ring3_enter(hcpp::uintptr_t user_code,
                                       hcpp::uintptr_t user_stack_top) noexcept;
 extern "C" void hype_userland_enter_noreturn(hcpp::uintptr_t user_code,
-                                             hcpp::uintptr_t user_stack_top) noexcept;
+                                             hcpp::uintptr_t user_stack_top,
+                                             hcpp::uintptr_t shared_va) noexcept;
 
 namespace hype::userland {
     namespace {
@@ -60,6 +61,55 @@ namespace hype::userland {
         const auto* src = reinterpret_cast<const hcpp::u8*>(code_image);
         for (hcpp::size_t i = 0; i < memory::page_size; ++i) dst[i] = 0x90;
         for (hcpp::size_t i = 0; i < code_size; ++i) dst[i] = src[i];
+        ++used;
+        return p.pid;
+    }
+
+    // Generalized multi-page creation: the image spans consecutive
+    // user pages from user_code_va; entry is base+entry_rva. Used by
+    // the HXU loader; the classic single-page path stays for blobs.
+    hcpp::u32 process_create_image(const void* image, hcpp::size_t image_size,
+                                   hcpp::u32 entry_rva) noexcept {
+        if (image == nullptr || image_size == 0 || entry_rva >= image_size) return 0;
+        const hcpp::u32 code_pages = static_cast<hcpp::u32>((image_size + memory::page_size - 1) /
+                                                            memory::page_size);
+        if (code_pages == 0 || code_pages > 16 || used >= max_processes ||
+            !memory::vmm_initialized())
+            return 0;
+        const hcpp::uintptr_t space = memory::vmm_address_space_create();
+        const hcpp::uintptr_t code_phys = memory::pmm_allocate_pages(code_pages);
+        const hcpp::uintptr_t stack_phys = memory::pmm_allocate_pages(2);
+        const hcpp::uintptr_t shared_phys = memory::pmm_allocate_pages(1);
+        if (space == 0 || code_phys == 0 || stack_phys == 0 || shared_phys == 0) return 0;
+        auto* shared_zero = reinterpret_cast<hcpp::u32*>(shared_phys);
+        shared_zero[0] = 0;
+        shared_zero[1] = 0;
+        bool mapped = true;
+        for (hcpp::u32 pg = 0; pg < code_pages && mapped; ++pg) {
+            mapped = memory::vmm_map_page_in_root(space, user_code_va + pg * memory::page_size,
+                                                  code_phys + pg * memory::page_size, false,
+                                                  true, true);
+        }
+        mapped = mapped &&
+                 memory::vmm_map_page_in_root(space, user_stack_va, stack_phys, true, true, false) &&
+                 memory::vmm_map_page_in_root(space, user_stack_va + memory::page_size,
+                                              stack_phys + memory::page_size, true, true, false) &&
+                 memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
+        if (!mapped) return 0;
+        Process& p = processes[used];
+        p.pid = next_pid++;
+        p.state = ProcessState::Ready;
+        p.address_space = space;
+        p.user_code = user_code_va + entry_rva;
+        p.user_stack_top = user_stack_va + 2 * memory::page_size;
+        p.exit_code = 0;
+        p.shared_phys = shared_phys;
+        p.code_phys = code_phys;
+        p.stack_phys = stack_phys;
+        auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
+        for (hcpp::size_t i = 0; i < code_pages * memory::page_size; ++i) dst[i] = 0x90;
+        const auto* src = reinterpret_cast<const hcpp::u8*>(image);
+        for (hcpp::size_t i = 0; i < image_size; ++i) dst[i] = src[i];
         ++used;
         return p.pid;
     }
@@ -130,7 +180,8 @@ namespace hype::userland {
             // userland into the process clone; the scheduler-owned cr3
             // field keeps every later preemption/resume consistent.
             memory::vmm_address_space_switch(p->address_space);
-            hype_userland_enter_noreturn(p->user_code, p->user_stack_top);
+            hype_userland_enter_noreturn(p->user_code, p->user_stack_top,
+                                         user_shared_va);
             // hype_userland_enter_noreturn never returns; reaching this
             // would mean the iret frame itself is broken.
             for (;;) {
