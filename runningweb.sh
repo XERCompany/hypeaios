@@ -97,11 +97,35 @@ done
 }
 qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900)) -no-reboot"
 
+QLOG=build/qemu-web.err
+
+# Boot a private copy of the image: qemu takes a write lock on whatever
+# file it opens, so sharing $IMG with any other qemu (or a zombie one)
+# fails hard. A per-instance copy makes the lock impossible by design
+# and keeps the master image pristine.
+BOOT_IMG="build/hypeai-os-web.$$.img"
+cp "$IMG" "$BOOT_IMG"
+
+start_qemu() {
+    case "$MODE" in
+        bios)
+            qemu-system-x86_64 -drive format=raw,file="$BOOT_IMG" \
+                $qemu_common -serial file:build/serial-web.log \
+                -display none 2>"$QLOG" &
+            ;;
+        uefi)
+            qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
+                -drive format=raw,file="$BOOT_IMG" \
+                $qemu_common -serial file:build/serial-web.log \
+                -display none 2>"$QLOG" &
+            ;;
+    esac
+    QEMU_PID=$!
+}
+
 case "$MODE" in
     bios)
-        qemu-system-x86_64 -drive format=raw,file="$IMG" \
-            $qemu_common -serial file:build/serial-web.log \
-            -display none &
+        : # handled by start_qemu
         ;;
     uefi)
         OVMF_FW=""
@@ -117,20 +141,16 @@ case "$MODE" in
             echo "runningweb: OVMF firmware not found - run ./install.sh first" >&2
             exit 1
         }
-        qemu-system-x86_64 -drive if=pflash,format=raw,readonly=on,file="$OVMF_FW" \
-            -drive format=raw,file="$IMG" \
-            $qemu_common -serial file:build/serial-web.log \
-            -display none &
         ;;
 esac
 
-QEMU_PID=$!
-trap 'kill $QEMU_PID 2>/dev/null' EXIT INT TERM
+start_qemu
+trap 'kill $QEMU_PID 2>/dev/null; rm -f "$BOOT_IMG"' EXIT INT TERM
 
 sleep 1
 if ! kill -0 "$QEMU_PID" 2>/dev/null; then
     echo "runningweb: qemu failed to start" >&2
-    echo "  (another qemu still using $IMG? close it or pkill qemu-system-x86_64)" >&2
+    cat "$QLOG" >&2 2>/dev/null
     exit 1
 fi
 
