@@ -9,7 +9,7 @@
 // DMA-accessible data FIFOs and the PrimeCell ID tail in core.h.
 
 #include "hcpp/types.hpp"
-#include "kernel/chips\ARM\core.h"
+#include "kernel/chips/ARM/core.h"
 
 namespace hype::chips::arm::aaci {
 
