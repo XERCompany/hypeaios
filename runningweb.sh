@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # runningweb.sh — boot HypeAI OS in QEMU and watch/control it from a browser.
 #
 # Usage:
@@ -76,7 +76,25 @@ fi
 
 # --- qemu -------------------------------------------------------------------
 
-VNC_PORT=5900
+# Pick a free VNC port: a stale qemu already bound to 5900 must not kill
+# this boot or, worse, leave the web console bridging into a dead target.
+port_free() {
+    ! (echo >/dev/tcp/127.0.0.1/"$1") 2>/dev/null
+}
+
+VNC_PORT=""
+scan=$$
+for try in 0 1 2 3 4 5 6 7 8 9; do
+    cand=$((5900 + ((scan + try) % 10)))
+    if port_free "$cand"; then
+        VNC_PORT="$cand"
+        break
+    fi
+done
+[ -n "$VNC_PORT" ] || {
+    echo "runningweb: no free VNC port in 5900-5909" >&2
+    exit 1
+}
 qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900)) -no-reboot"
 
 case "$MODE" in
@@ -112,10 +130,26 @@ trap 'kill $QEMU_PID 2>/dev/null' EXIT INT TERM
 sleep 1
 if ! kill -0 "$QEMU_PID" 2>/dev/null; then
     echo "runningweb: qemu failed to start" >&2
+    echo "  (another qemu still using $IMG? close it or pkill qemu-system-x86_64)" >&2
     exit 1
 fi
 
-echo "runningweb: qemu pid $QEMU_PID, vnc on :$VNC_PORT"
+# The VNC server must answer with the RFB banner, otherwise the browser
+# console would bridge into a dead target ("server connection error").
+vnc_ready=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    if (exec 3<>/dev/tcp/127.0.0.1/"$VNC_PORT" && IFS= read -r -t 2 -u 3 banner && exec 3<&- && case "$banner" in RFB*) true;; *) false;; esac) 2>/dev/null; then
+        vnc_ready=1
+        break
+    fi
+    sleep 1
+done
+if [ "$vnc_ready" -ne 1 ]; then
+    echo "runningweb: qemu VNC server not reachable on :$VNC_PORT" >&2
+    exit 1
+fi
+
+echo "runningweb: qemu pid $QEMU_PID, vnc on :$VNC_PORT (verified RFB)"
 echo ""
 echo "  open in your browser:"
 echo ""
