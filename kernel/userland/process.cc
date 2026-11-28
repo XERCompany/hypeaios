@@ -4,11 +4,18 @@
 #include "kernel/memory/vmm.h"
 #include "kernel/serial.hpp"
 
+extern "C" hcpp::u32 hype_ring3_enter(hcpp::uintptr_t user_code,
+                                      hcpp::uintptr_t user_stack_top) noexcept;
+
 namespace hype::userland {
     namespace {
         constexpr hcpp::u32 max_processes = 8;
-        constexpr hcpp::uintptr_t user_code_va = 0x0000004000000000ull;
-        constexpr hcpp::uintptr_t user_stack_va = 0x0000004000002000ull;
+        // User slots live in PML4 slot 4 (canonical low half) — empty in the kernel
+        // root, so a process clone allocates its own lower tables there
+        // and never writes into shared kernel ones.
+        constexpr hcpp::uintptr_t user_code_va = 0x0000020000000000ull;
+        constexpr hcpp::uintptr_t user_stack_va = 0x0000020000002000ull;
+        constexpr hcpp::uintptr_t user_shared_va = 0x0000020000004000ull;
         Process processes[max_processes];
         hcpp::u32 used;
         hcpp::u32 next_pid = 1;
@@ -22,10 +29,18 @@ namespace hype::userland {
         const hcpp::uintptr_t space = memory::vmm_address_space_create();
         const hcpp::uintptr_t code_phys = memory::pmm_allocate_pages(1);
         const hcpp::uintptr_t stack_phys = memory::pmm_allocate_pages(2);
-        if (space == 0 || code_phys == 0 || stack_phys == 0) return 0;
-        // NOTE: mapping into the clone's user slots requires vmm support
-        // for non-active roots; until that lands the user pages are
-        // validated through the active root in the selftest only.
+        const hcpp::uintptr_t shared_phys = memory::pmm_allocate_pages(1);
+        if (space == 0 || code_phys == 0 || stack_phys == 0 || shared_phys == 0) return 0;
+        auto* shared_zero = reinterpret_cast<hcpp::u32*>(shared_phys);
+        shared_zero[0] = 0;
+        shared_zero[1] = 0;
+        const bool mapped =
+            memory::vmm_map_page_in_root(space, user_code_va, code_phys, false, true, true) &&
+            memory::vmm_map_page_in_root(space, user_stack_va, stack_phys, true, true, false) &&
+            memory::vmm_map_page_in_root(space, user_stack_va + memory::page_size,
+                                         stack_phys + memory::page_size, true, true, false) &&
+            memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
+        if (!mapped) return 0;
         Process& p = processes[used];
         p.pid = next_pid++;
         p.state = ProcessState::Ready;
@@ -33,6 +48,7 @@ namespace hype::userland {
         p.user_code = user_code_va;
         p.user_stack_top = user_stack_va + 2 * memory::page_size;
         p.exit_code = 0;
+        p.shared_phys = shared_phys;
         // Copy the image into the code frame through its physical alias.
         auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
         const auto* src = reinterpret_cast<const hcpp::u8*>(code_image);
@@ -50,18 +66,63 @@ namespace hype::userland {
 
     hcpp::u32 process_count() noexcept { return used; }
 
+    // Executes a process in ITS OWN address space: CR3 switches to the
+    // process clone, ring3 entry runs the blob, the service gate's
+    // channel_close resumes kernel flow, CR3 switches back. The blob
+    // contract mirrors the smoke test: write the HYPE/GATE magic into
+    // the shared page, then eax=1 + int 0xF0.
+    bool process_execute(hcpp::u32 pid) noexcept {
+        Process* p = process_find(pid);
+        if (p == nullptr || p->state != ProcessState::Ready) return false;
+        const hcpp::uintptr_t kernel_root = memory::vmm_cr3();
+        p->state = ProcessState::Running;
+        memory::vmm_address_space_switch(p->address_space);
+        const hcpp::u32 rc = hype_ring3_enter(p->user_code, p->user_stack_top);
+        memory::vmm_address_space_switch(kernel_root);
+        p->state = ProcessState::Exited;
+        p->exit_code = rc;
+        return rc == 1;
+    }
+
+    namespace {
+        // Same blob shape as the ring3 smoke test, but patched with the
+        // process-high shared address 0x0000800000004000.
+        hcpp::u32 build_process_blob(hcpp::u8* out) noexcept {
+            constexpr hcpp::u32 magic_lo = 0x48595045;
+            constexpr hcpp::u32 magic_hi = 0x47415445;
+            hcpp::u32 i = 0;
+            out[i++] = 0x48; out[i++] = 0xBB;
+            const hcpp::u64 addr = user_shared_va;
+            for (int b = 0; b < 8; ++b) out[i++] = static_cast<hcpp::u8>(addr >> (8 * b));
+            out[i++] = 0xC7; out[i++] = 0x03;
+            for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_lo >> (8 * b));
+            out[i++] = 0xC7; out[i++] = 0x43; out[i++] = 0x04;
+            for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_hi >> (8 * b));
+            out[i++] = 0xB8; out[i++] = 1; out[i++] = 0; out[i++] = 0; out[i++] = 0;
+            out[i++] = 0xCD; out[i++] = 0xF0;
+            out[i++] = 0xEB; out[i++] = 0xFE;
+            return i;
+        }
+    }
+
     bool process_selftest() noexcept {
         process_initialize();
-        static const hcpp::u8 blob[] = {0xEB, 0xFE};  // jmp $
-        const hcpp::u32 pid = process_create(blob, sizeof(blob));
+        hcpp::u8 blob[64];
+        const hcpp::u32 len = build_process_blob(blob);
+        const hcpp::u32 pid = process_create(blob, len);
         if (pid == 0) return false;
-        const Process* p = process_find(pid);
-        const bool ok = p != nullptr && p->state == ProcessState::Ready &&
-                        p->address_space != 0 && process_count() == 1;
-        serial::write("process create=");
-        serial::write(ok ? "ok" : "fail");
-        serial::write(" pid=");
-        serial::write_dec32(pid);
+        const bool ran = process_execute(pid);
+        Process* p = process_find(pid);
+        bool magic = false;
+        if (p != nullptr && p->shared_phys != 0) {
+            const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
+            magic = s[0] == 0x48595045 && s[1] == 0x47415445;
+        }
+        const bool ok = ran && magic;
+        serial::write("process exec=");
+        serial::write(ran ? "ok" : "fail");
+        serial::write(" owncr3-magic=");
+        serial::write(magic ? "ok" : "fail");
         serial::write("\r\n");
         return ok;
     }
