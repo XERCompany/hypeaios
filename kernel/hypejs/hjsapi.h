@@ -10,6 +10,7 @@
 
 #include "hcpp/types.hpp"
 #include "kernel/hypejs/hjs.h"
+#include "kernel/hypejs/hjs_int.h"  // embedder layer is engine-internal
 
 namespace hype::hjs::api {
 
@@ -179,13 +180,46 @@ namespace hype::hjs::api {
         bool live_ = false;
     };
 
+    // ---- Object ----------------------------------------------------------------
+    // Property access on object values, walking the engine's property
+    // table through the same internal helpers the builtins use.
+    class Object {
+       public:
+        explicit Object(const Value& v) noexcept : raw_(v.raw()) {}
+        bool valid() const noexcept { return raw_.type == HJS_OBJECT; }
+        // undefined when the key is absent or the value is no object.
+        Value get(Context& ctx, const char* key) const noexcept;
+        bool set(Context& ctx, const char* key, const Value& v) noexcept;
+        hcpp::u32 property_count() const noexcept;
+        HjsValue raw() const noexcept { return raw_; }
+
+       private:
+        HjsValue raw_;
+    };
+
+    // ---- Array -----------------------------------------------------------------
+    class Array {
+       public:
+        explicit Array(const Value& v) noexcept : raw_(v.raw()) {}
+        bool valid() const noexcept { return raw_.type == HJS_ARRAY; }
+        hcpp::u32 length() const noexcept {
+            return valid() ? raw_.u.arr->len : 0;
+        }
+        Value at(hcpp::u32 index) const noexcept {
+            if (!valid() || index >= raw_.u.arr->len) return Value();
+            return Value(raw_.u.arr->items[index]);
+        }
+        bool push(Context& ctx, const Value& v) noexcept;
+        HjsValue raw() const noexcept { return raw_; }
+
+       private:
+        HjsValue raw_;
+    };
+
     // ---- Checker ---------------------------------------------------------------
-    // Static source validation without executing side effects in the
-    // target context: parses+runs in a THROWAWAY probe context with a
-    // small step cap, so globals/prints of the real context are never
-    // touched. Honest boundary: scripts with side effects still execute
-    // in the probe — a true parse-only mode needs the parser exposed
-    // separately and is a documented next step.
+    // Static source validation with zero execution: the probe context
+    // feeds the recursive-descent parser directly, so no script code
+    // ever runs — no side effects, no globals, in any context.
     class Checker {
        public:
         struct Report {
