@@ -66,6 +66,11 @@ namespace hype::x86 {
 
     void tss_set_rsp0(hcpp::uintptr_t stack_top) noexcept { kernel_tss.rsp0 = stack_top; }
 
+    hcpp::uintptr_t tss_default_rsp0() noexcept {
+        return reinterpret_cast<hcpp::uintptr_t>(rsp0_stack) +
+               rsp0_pages * 4096;
+    }
+
     void gdt_initialize() noexcept {
         // Encodings copied from the boot GDT; DPL3 variants set bits 45-46.
         gdt.entries[0] = 0;

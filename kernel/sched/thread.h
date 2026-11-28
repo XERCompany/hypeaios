@@ -53,6 +53,14 @@ namespace hype::sched {
         char name[12];
         hcpp::u64 wake_at_ns;           // Sleeping: uptime_ns deadline
         volatile hcpp::u64 ticks;       // timeslices consumed
+        // Userland execution support (multiproc wave): threads that
+        // carry ring3 state get their own irq stack (rsp0 target) and
+        // address space. Both are switched in schedule_locked right
+        // before the context switch — safe because kernel PML4 slots
+        // are shared across every address space. 0 = kernel defaults.
+        hcpp::uintptr_t rsp0;           // irq stack top for ring3 traps
+        hcpp::uintptr_t cr3;            // process address space root
+        void* user_ctx;                 // owning process (userland module)
     };
 
     // Allocates a 16 KiB stack, seeds a hype_context_switch frame so the

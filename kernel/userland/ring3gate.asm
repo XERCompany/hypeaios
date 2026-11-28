@@ -5,6 +5,8 @@ global hype_gate240
 global hype_ring3_saved_rsp
 global hype_ring3_saved_rip
 extern hype_gate_service
+extern hype_gate_close
+global hype_userland_enter_noreturn
 
 section .data
 align 8
@@ -47,6 +49,22 @@ hype_ring3_enter:
     pop rbp
     mov eax, 1
     ret
+
+; void hype_userland_enter_noreturn(user_code, user_stack_top)
+;
+; Multiproc-wave ring3 entry: drops to ring3 with a fabricated iret
+; frame exactly like hype_ring3_enter, but saves NO continuation —
+; the process never comes back here. Exit is channel_close resolving
+; through the scheduler (the thread dies instead of returning). This
+; eliminates the singleton continuation that limited the system to
+; one ring3 execution at a time.
+hype_userland_enter_noreturn:
+    push 0x23                 ; user ss
+    push rsi                  ; user rsp
+    push 0x202                ; rflags: IF=1
+    push 0x2B                 ; user cs
+    push rdi                  ; user rip
+    iretq
 
 ; Proprietary HypeAI service gate — NOT a syscall: there is no POSIX
 ; numbering, no copyin/out ABI, no per-service table. The ABI is the
@@ -102,8 +120,13 @@ hype_gate240:
     pop rax
     iretq
 .close:
-    ; channel_close: abandon the rsp0 interrupt stack and resume the
-    ; kernel continuation saved by hype_ring3_enter.
+    ; channel_close: hand off to the C++ resolver. When the current
+    ; scheduler thread carries a user_ctx (multiproc path) the call
+    ; never returns — the thread exits through the scheduler. With no
+    ; user_ctx (legacy one-shot smoke test) it returns 1 and the saved
+    ; continuation resumes exactly as before.
+    and rsp, -16
+    call hype_gate_close
     mov rsp, [rel hype_ring3_saved_rsp]
     mov rax, [rel hype_ring3_saved_rip]
     jmp rax

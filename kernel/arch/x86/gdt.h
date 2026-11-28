@@ -16,5 +16,7 @@ namespace hype::x86 {
 
     void gdt_initialize() noexcept;
     void tss_set_rsp0(hcpp::uintptr_t stack_top) noexcept;
+    // Boot irq stack top — the rsp0 fallback for kernel-only threads.
+    hcpp::uintptr_t tss_default_rsp0() noexcept;
 
 }  // namespace hype::x86
