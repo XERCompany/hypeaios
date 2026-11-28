@@ -2,6 +2,7 @@
 
 #include "kernel/acpi/acpi.h"
 #include "kernel/acpi/apic.h"
+#include "kernel/arch/x86/hardening.h"
 #include "kernel/acpi/madt.h"
 #include "kernel/arch/x86/apic.h"
 #include "kernel/arch/x86/smp.h"
@@ -54,6 +55,7 @@ namespace hype::runtime {
             return current.memory_initialized && current.memory_selftest;
         }
         bool vmm_enter(void*) noexcept {
+            x86::hardening_initialize();
             memory::vmm_initialize();
             current.vmm_initialized = memory::vmm_initialized();
             current.vmm_selftest = memory::vmm_selftest();

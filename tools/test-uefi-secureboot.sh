@@ -20,6 +20,7 @@ cp "$vars_template" "$vars"
 # hand-off therefore proves both firmware enforcement and HypeAI's internal
 # kernel-signature verification.
 timeout 16 qemu-system-x86_64 \
+  -cpu qemu64,+smep,+smap \
   -machine q35 \
   -drive if=pflash,format=raw,readonly=on,file="$code" \
   -drive if=pflash,format=raw,file="$vars" \

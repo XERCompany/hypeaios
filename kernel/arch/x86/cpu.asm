@@ -45,3 +45,23 @@ hype_cpu_enable_interrupts:
 hype_cpu_disable_interrupts:
     cli
     ret
+
+global hype_cpu_read_msr
+global hype_cpu_write_msr
+
+; uint64_t hype_cpu_read_msr(uint32_t msr)
+hype_cpu_read_msr:
+    mov ecx, edi
+    rdmsr
+    shl rdx, 32
+    or rax, rdx
+    ret
+
+; void hype_cpu_write_msr(uint32_t msr, uint64_t value)
+hype_cpu_write_msr:
+    mov ecx, edi
+    mov rax, rsi
+    mov rdx, rsi
+    shr rdx, 32
+    wrmsr
+    ret

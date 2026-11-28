@@ -11,3 +11,5 @@ extern "C" void hype_cpu_invlpg(hcpp::uintptr_t address) noexcept;
 extern "C" void hype_cpu_halt() noexcept;
 extern "C" void hype_cpu_enable_interrupts() noexcept;
 extern "C" void hype_cpu_disable_interrupts() noexcept;
+extern "C" hcpp::u64 hype_cpu_read_msr(hcpp::u32 msr) noexcept;
+extern "C" void hype_cpu_write_msr(hcpp::u32 msr, hcpp::u64 value) noexcept;
