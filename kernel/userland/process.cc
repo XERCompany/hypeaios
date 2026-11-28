@@ -53,6 +53,7 @@ namespace hype::userland {
         p.user_code = user_code_va;
         p.user_stack_top = user_stack_va + 2 * memory::page_size;
         p.exit_code = 0;
+        p.alloc_va = user_code_va + 0x100000;  // 1 MiB above the image
         p.shared_phys = shared_phys;
         p.code_phys = code_phys;
         p.stack_phys = stack_phys;
@@ -103,6 +104,7 @@ namespace hype::userland {
         p.user_code = user_code_va + entry_rva;
         p.user_stack_top = user_stack_va + 2 * memory::page_size;
         p.exit_code = 0;
+        p.alloc_va = user_code_va + 0x100000;  // 1 MiB above the image
         p.shared_phys = shared_phys;
         p.code_phys = code_phys;
         p.stack_phys = stack_phys;
@@ -307,6 +309,21 @@ namespace hype::userland {
             out[i++] = 0xB8; out[i++] = 6; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 6
             out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
             out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x20;  // mov [rbx+32], rax
+            // channel_alloc(1 page) — raw memory service proof: write
+            // magic into the fresh page, read it back, free the page.
+            out[i++] = 0xB8; out[i++] = 7; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 7
+            out[i++] = 0xB9; out[i++] = 1; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov ecx, 1
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x28;  // mov [rbx+40], rax
+            out[i++] = 0xC7; out[i++] = 0x00;  // mov dword [rax], 0x414C4C4F
+            out[i++] = 0x4F; out[i++] = 0x4C; out[i++] = 0x4C; out[i++] = 0x41;
+            out[i++] = 0x8B; out[i++] = 0x08;  // mov ecx, [rax]
+            out[i++] = 0x89; out[i++] = 0x4B; out[i++] = 0x2C;  // mov [rbx+44], ecx
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0xC2;  // mov rdx, rax
+            out[i++] = 0xB9; out[i++] = 1; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov ecx, 1
+            out[i++] = 0xB8; out[i++] = 8; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 8
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x30;  // mov [rbx+48], rax
             out[i++] = 0xB8; out[i++] = 1; out[i++] = 0; out[i++] = 0; out[i++] = 0;
             out[i++] = 0xCD; out[i++] = 0xF0;
             out[i++] = 0xEB; out[i++] = 0xFE;
@@ -362,7 +379,7 @@ namespace hype::userland {
 
     bool process_selftest() noexcept {
         process_initialize();
-        hcpp::u8 blob[128];
+        hcpp::u8 blob[192];
         const hcpp::u32 len = build_process_blob(blob, 'U');
         const hcpp::u32 pid = process_create(blob, len);
         if (pid == 0) return false;
@@ -380,7 +397,7 @@ namespace hype::userland {
         // Multiproc proof: a SECOND process with its own blob letter
         // runs concurrently — two ring3 threads in two address spaces
         // preempting each other through the timer.
-        hcpp::u8 blob2[128];
+        hcpp::u8 blob2[192];
         const hcpp::u32 len2 = build_process_blob(blob2, 'V');
         const hcpp::u32 pid2 = process_create(blob2, len2);
         RunningProcess run1{}, run2{};
@@ -408,6 +425,7 @@ namespace hype::userland {
         bool magic = false;
         bool irqspin = false;
         bool write_ok = false;
+        bool alloc_ok = false;
         if (p != nullptr && p->shared_phys != 0) {
             const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
             magic = s[0] == 0x48595045 && s[1] == 0x47415445 && s[2] != 0;
@@ -418,6 +436,7 @@ namespace hype::userland {
             hcpp::u64 end_ns = s[6] | (static_cast<hcpp::u64>(s[7]) << 32);
             irqspin = end_ns > start_ns && end_ns - start_ns >= 25000000ull;
             write_ok = s[8] == 8;  // channel_write returned the full byte count
+            alloc_ok = s[10] != 0 && s[11] == 0x414C4C4F && s[12] == 1;  // va!=0, magic, freed
         }
         bool magic2 = true;
         if (concurrent) {
@@ -434,7 +453,7 @@ namespace hype::userland {
             if (concurrent) cleaned = process_destroy(pid2) && cleaned;
             cleaned = cleaned && process_count() == 0;
         }
-        const bool ok = ran && magic && irqspin && write_ok && cleaned && dotter_ok != 0 &&
+        const bool ok = ran && magic && irqspin && write_ok && alloc_ok && cleaned && dotter_ok != 0 &&
                         (!concurrent || magic2);
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
@@ -444,6 +463,9 @@ namespace hype::userland {
         serial::write(magic ? "ok" : "fail");
         serial::write(" svc-write=");
         serial::write(write_ok ? "ok" : "fail");
+        serial::write(" svc-mem=");
+        serial::write(alloc_ok ? "ok" : "fail");
+
         serial::write(" multiproc=");
         serial::write(concurrent && magic2 ? "ok" : (concurrent ? "partial" : "skip"));
         serial::write(" preempt=");

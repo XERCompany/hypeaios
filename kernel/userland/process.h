@@ -19,6 +19,7 @@ namespace hype::userland {
         hcpp::uintptr_t user_code;      // virtual entry
         hcpp::uintptr_t user_stack_top;
         hcpp::u32 exit_code;
+        hcpp::uintptr_t alloc_va;    // bump allocator top for channel_alloc
         hcpp::uintptr_t shared_phys;
         hcpp::uintptr_t code_phys;
         hcpp::uintptr_t stack_phys;
