@@ -17,6 +17,7 @@
 #include "kernel/rng/entropy.h"
 #include "kernel/sched/context.h"
 #include "kernel/sched/scheduler.h"
+#include "kernel/security/securecore.h"
 #include "kernel/time/timer.h"
 #include "kernel/usb/xhci.h"
 #include "kernel/video/videoclient.h"
@@ -171,6 +172,13 @@ namespace hype::runtime {
             return guard::guard_runtime_init();
         }
 
+        bool securecore_enter(void*) noexcept {
+            // Runs after PCI scan, VMM and HypeGuard. Firmware Secure Boot is
+            // optional on development machines, so the stage verifies what is
+            // available and reports degraded trust without blocking the boot.
+            return boot_info_pointer != nullptr && security::securecore_initialize(*boot_info_pointer);
+        }
+
         RuntimeStage core_stage{"core.services", 10, core_enter, nullptr, StageState::Pending};
         RuntimeStage pci_stage{"pci.scan", 20, pci_enter, nullptr, StageState::Pending};
         RuntimeStage memory_stage{"memory.pmm", 30, memory_enter, nullptr, StageState::Pending};
@@ -185,6 +193,7 @@ namespace hype::runtime {
         RuntimeStage context_stage{"sched.context", 60, context_enter, nullptr, StageState::Pending};
         RuntimeStage rng_stage{"rng.entropy", 61, rng_enter, nullptr, StageState::Pending};
         RuntimeStage guard_stage{"guard.hypeguard", 62, guard_enter, nullptr, StageState::Pending};
+        RuntimeStage securecore_stage{"security.securecore", 63, securecore_enter, nullptr, StageState::Pending};
     }  // namespace
 
     void initialize() noexcept {
@@ -206,6 +215,7 @@ namespace hype::runtime {
         register_stage(context_stage);
         register_stage(rng_stage);
         register_stage(guard_stage);
+        register_stage(securecore_stage);
         current.stages_registered = stage_count;
     }
 

@@ -187,6 +187,32 @@ struct EFI_BOOT_SERVICES {
     void* create_event_ex;
 };
 
+
+// --- EFI_RUNTIME_SERVICES (variable access used for Secure Boot state) ---
+
+typedef EFI_STATUS(EFIAPI* EFI_GET_VARIABLE)(
+    const CHAR16* variable_name, const EFI_GUID* vendor_guid,
+    hcpp::u32* attributes, hcpp::u64* data_size, void* data);
+
+struct EFI_RUNTIME_SERVICES {
+    EFI_TABLE_HEADER hdr;
+    void* get_time;
+    void* set_time;
+    void* get_wakeup_time;
+    void* set_wakeup_time;
+    void* set_virtual_address_map;
+    void* convert_pointer;
+    EFI_GET_VARIABLE get_variable;
+    void* get_next_variable_name;
+    void* set_variable;
+    void* get_next_high_monotonic_count;
+    void* reset_system;
+};
+
+inline constexpr EFI_GUID EFI_GLOBAL_VARIABLE_GUID = {
+    0x8BE4DF61, 0x93CA, 0x11D2,
+    {0xAA, 0x0D, 0x00, 0xE0, 0x98, 0x03, 0x2B, 0x8C}};
+
 // --- EFI_SYSTEM_TABLE ---
 
 struct EFI_SYSTEM_TABLE {
@@ -199,7 +225,7 @@ struct EFI_SYSTEM_TABLE {
     EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL* con_out;
     EFI_HANDLE standard_error_handle;
     EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL* std_err;
-    void* runtime_services;
+    EFI_RUNTIME_SERVICES* runtime_services;
     EFI_BOOT_SERVICES* boot_services;
     hcpp::u64 number_of_table_entries;
     void* configuration_table;

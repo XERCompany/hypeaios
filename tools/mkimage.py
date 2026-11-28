@@ -437,7 +437,8 @@ def build_image(root: Path, build: Path):
     stage1 = (build / "stage1.bin").read_bytes()
     stage2 = (build / "stage2.bin").read_bytes()
     kernel = (build / "kernel.bin").read_bytes()
-    bootx64 = (build / "uefi" / "BOOTX64.EFI").read_bytes()
+    signed_bootx64 = build / "uefi" / "BOOTX64-signed.EFI"
+    bootx64 = (signed_bootx64 if signed_bootx64.is_file() else build / "uefi" / "BOOTX64.EFI").read_bytes()
 
     if len(stage1) != SECTOR_SIZE:
         raise SystemExit(f"stage1 must be exactly 512 bytes, got {len(stage1)}")
