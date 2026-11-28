@@ -106,6 +106,25 @@ namespace hype::userland {
             out[i++] = 0xB8; out[i++] = 4; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 4
             out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
             out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x08;  // mov [rbx+8], rax
+            // irqspin: burn ~30ms of ring3 time re-reading uptime — the
+            // LAPIC timer IRQ fires dozens of times mid-ring3 (IF=1) and
+            // must iret back cleanly. Start ns at [rbx+16], end at [rbx+24].
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x10;  // mov [rbx+16], rax
+            const hcpp::u32 spin_top = i;
+            out[i++] = 0xB8; out[i++] = 4; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 4
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
+            out[i++] = 0x48; out[i++] = 0x8B; out[i++] = 0x4B; out[i++] = 0x10;  // mov rcx, [rbx+16]
+            out[i++] = 0x48; out[i++] = 0x81; out[i++] = 0xC1;  // add rcx, 30000000 (30ms)
+            for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(30000000u >> (8 * b));
+            out[i++] = 0x48; out[i++] = 0x39; out[i++] = 0xC8;  // cmp rax, rcx
+            out[i++] = 0x72;  // jb spin_top
+            const hcpp::u32 jb_at = i++;
+            out[jb_at] = static_cast<hcpp::u8>(spin_top - (jb_at + 1));  // rel8 back to spin_top
+            out[i++] = 0x48; out[i++] = 0x89; out[i++] = 0x43; out[i++] = 0x18;  // mov [rbx+24], rax
+            // channel_putc('T') — spin survived, still in ring3.
+            out[i++] = 0xB2; out[i++] = 0x54;  // mov dl, 'T'
+            out[i++] = 0xB8; out[i++] = 2; out[i++] = 0; out[i++] = 0; out[i++] = 0;  // mov eax, 2
+            out[i++] = 0xCD; out[i++] = 0xF0;  // int 0xF0
             out[i++] = 0xC7; out[i++] = 0x03;
             for (int b = 0; b < 4; ++b) out[i++] = static_cast<hcpp::u8>(magic_lo >> (8 * b));
             out[i++] = 0xC7; out[i++] = 0x43; out[i++] = 0x04;
@@ -139,26 +158,35 @@ namespace hype::userland {
 
     bool process_selftest() noexcept {
         process_initialize();
-        hcpp::u8 blob[64];
+        hcpp::u8 blob[128];
         const hcpp::u32 len = build_process_blob(blob);
         const hcpp::u32 pid = process_create(blob, len);
         if (pid == 0) return false;
         const bool ran = process_execute(pid);
         Process* p = process_find(pid);
         bool magic = false;
+        bool irqspin = false;
         if (p != nullptr && p->shared_phys != 0) {
             const auto* s = reinterpret_cast<const hcpp::u32*>(p->shared_phys);
             magic = s[0] == 0x48595045 && s[1] == 0x47415445 && s[2] != 0;
+            // irqspin proof: the ring3 spin re-read uptime until at
+            // least ~30ms elapsed INSIDE ring3 — dozens of timer ticks
+            // interrupted and resumed userland execution on the way.
+            hcpp::u64 start_ns = s[4] | (static_cast<hcpp::u64>(s[5]) << 32);
+            hcpp::u64 end_ns = s[6] | (static_cast<hcpp::u64>(s[7]) << 32);
+            irqspin = end_ns > start_ns && end_ns - start_ns >= 25000000ull;
         }
         bool cleaned = false;
         if (ran) cleaned = process_destroy(pid) && process_count() == 0;
-        const bool ok = ran && magic && cleaned;
+        const bool ok = ran && magic && irqspin && cleaned;
         serial::write("process exec=");
         serial::write(ran ? "ok" : "fail");
         serial::write(" svc-uptime=");
         serial::write(magic && ran ? "ok" : "fail");
         serial::write(" owncr3-magic=");
         serial::write(magic ? "ok" : "fail");
+        serial::write(" irqspin=");
+        serial::write(irqspin ? "ok" : "fail");
         serial::write(" cleanup=");
         serial::write(cleaned ? "ok" : "fail");
         serial::write("\r\n");
