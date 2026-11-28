@@ -48,6 +48,7 @@ namespace hype::hjs {
         hcpp::u32 param_count;
         HjsNode* body;           // N_BLOCK
         HjsEnv* env;             // defining environment (closure)
+        HjsObj* proto_obj;       // F.prototype, lazily created (nullptr=none yet)
     };
 
     struct HjsNative {
