@@ -12,6 +12,8 @@ namespace hype::userland {
     //   5 channel_random  — entropy pool byte in al
     //   6 channel_write   — debug console string: edx=user ptr, ecx=len
     //                       (<=240), returns bytes written in rax
+    //   7 channel_alloc   — ecx=pages (<=16), returns user VA in rax (0=fail)
+    //   8 channel_free    — edx=user VA, ecx=pages; unmaps and releases
     // Implemented in C++ so services can use the kernel's subsystems;
     // the gate asm marshals registers and irets back to ring3.
     constexpr hcpp::u32 channel_close = 1;
@@ -20,6 +22,8 @@ namespace hype::userland {
     constexpr hcpp::u32 channel_uptime = 4;
     constexpr hcpp::u32 channel_random = 5;
     constexpr hcpp::u32 channel_write = 6;
+    constexpr hcpp::u32 channel_alloc = 7;
+    constexpr hcpp::u32 channel_free = 8;
 
 }  // namespace hype::userland
 

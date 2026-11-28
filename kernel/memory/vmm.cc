@@ -65,7 +65,10 @@ namespace hype::memory {
 
     hcpp::uintptr_t vmm_translate(hcpp::uintptr_t virtual_address) noexcept {
         if (!initialized) return 0;
-        const hcpp::u64* pml4 = table(current_cr3);
+        // Live CR3, not the cached boot root: inside the service gate
+        // the active tables are the CALLER's process clone, and user
+        // translations must resolve there.
+        const hcpp::u64* pml4 = table(hype_cpu_read_cr3());
         const hcpp::u64 pml4e = pml4[index_at(virtual_address, 39)];
         if ((pml4e & vmm_present) == 0) return 0;
         const hcpp::u64* pdpt = table(pml4e & entry_address_mask);

@@ -8,6 +8,9 @@
 extern "C" hcpp::size_t hype_user_copy(void* dst, const void* src,
                                        hcpp::size_t count) noexcept;
 #include "kernel/sched/thread.h"
+#include "kernel/memory/pmm.h"
+#include "kernel/memory/vmm.h"
+#include "kernel/arch/x86/cpu.h"
 #include "kernel/userland/process.h"
 
 extern "C" hcpp::u64 hype_gate_service(hcpp::u32 op, hcpp::u64 arg, hcpp::u64 arg2) noexcept {
@@ -34,6 +37,45 @@ extern "C" hcpp::u64 hype_gate_service(hcpp::u32 op, hcpp::u64 arg, hcpp::u64 ar
             buf[len] = '\0';
             serial::write(buf);
             return len;
+        }
+        case hype::userland::channel_alloc: {
+            // Raw memory service: physical pages mapped user-accessible
+            // RW at the process bump-allocator top, inside the CALLER's
+            // address space (the gate runs under the process CR3).
+            hype::sched::Thread* cur = hype::sched::current();
+            if (cur == nullptr || cur->user_ctx == nullptr) return 0;
+            auto* p = static_cast<hype::userland::Process*>(cur->user_ctx);
+            const hcpp::u32 pages = arg2 <= 16 ? static_cast<hcpp::u32>(arg2) : 16;
+            if (pages == 0) return 0;
+            const hcpp::uintptr_t phys = hype::memory::pmm_allocate_pages(pages);
+            if (phys == 0) return 0;
+            const hcpp::uintptr_t va = p->alloc_va;
+            bool mapped = true;
+            for (hcpp::u32 pg = 0; pg < pages && mapped; ++pg) {
+                mapped = hype::memory::vmm_map_page_in_root(
+                    hype_cpu_read_cr3(), va + pg * hype::memory::page_size,
+                    phys + pg * hype::memory::page_size, true, true, false);
+            }
+            if (!mapped) return 0;
+            p->alloc_va = va + pages * hype::memory::page_size;
+            return va;
+        }
+        case hype::userland::channel_free: {
+            hype::sched::Thread* cur = hype::sched::current();
+            if (cur == nullptr || cur->user_ctx == nullptr) return 0;
+            const hcpp::u32 pages = arg2 <= 16 ? static_cast<hcpp::u32>(arg2) : 16;
+            const hcpp::uintptr_t cr3 = hype_cpu_read_cr3();
+            (void)cr3;
+            hcpp::u32 freed = 0;
+            for (hcpp::u32 pg = 0; pg < pages; ++pg) {
+                const hcpp::uintptr_t va = arg + pg * hype::memory::page_size;
+                const hcpp::uintptr_t phys = hype::memory::vmm_translate(va);
+                if (phys == 0) continue;
+                hype::memory::vmm_unmap_page_in_root(cr3, va);
+                hype::memory::pmm_free_pages(phys, 1);
+                ++freed;
+            }
+            return freed;
         }
         default:
             return 0;
