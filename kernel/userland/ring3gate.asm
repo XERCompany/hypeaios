@@ -49,12 +49,26 @@ hype_ring3_enter:
 
 ; Proprietary HypeAI service gate — NOT a syscall: there is no POSIX
 ; numbering, no copyin/out ABI, no per-service table. The ABI is the
-; HypeAI channel model: eax selects the channel operation. Currently
-; defined: eax=1 = channel_close (exit the user context). Anything
-; else simply returns to userland.
+; HypeAI channel model: eax selects the channel operation.
+;   eax=1 channel_close  — exit the user context
+;   eax=2 channel_putc   — emit byte in dl on the kernel debug console
+; Anything else simply returns to userland.
 hype_gate240:
     cmp eax, 1
+    je .close
+    cmp eax, 2
     jne .plain
+    ; channel_putc: write dl to COM1 (0x3F8) — the kernel-owned debug
+    ; channel; userland never touches the port itself (ring0 IOPL).
+    push rax
+    push rdx
+    mov al, dl
+    mov dx, 0x3F8
+    out dx, al
+    pop rdx
+    pop rax
+    iretq
+.close:
     ; channel_close: abandon the rsp0 interrupt stack and resume the
     ; kernel continuation saved by hype_ring3_enter.
     mov rsp, [rel hype_ring3_saved_rsp]
