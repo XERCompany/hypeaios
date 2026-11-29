@@ -19,6 +19,7 @@ namespace hype::hxrt {
     // Registers the "HxShell" XAU window class so the terminal paints
     // and receives keyboard input through its WndProc.
     void hxshell_register_xau() noexcept;
+    void hxshell_subscribe_input() noexcept;
     // Registers the "HxFiles" XAU class + its wheel-scroll input hook
     // (kernel/hxrt/apps/hxfiles.cc, issue #128).
     void hxfiles_register_xau() noexcept;

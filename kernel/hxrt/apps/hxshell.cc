@@ -19,6 +19,7 @@
 #include "kernel/font/hypetext.h"
 #include "kernel/hypejs/hjs.h"
 #include "kernel/hypejs/hjsapi.h"
+#include "kernel/functionemitkeys.h"
 #include "kernel/input/scancode.h"
 #include "kernel/log/kring.h"
 #include "kernel/memory/heap.h"
@@ -29,12 +30,14 @@
 #include "kernel/net/ping.h"
 #include "kernel/power.h"
 #include "kernel/serial.hpp"
+#include "kernel/session/session.h"
 #include "kernel/svc/revsvc.h"
 #include "kernel/time/rtc.h"
 #include "kernel/time/timer.h"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/clipboard.h"
 #include "kernel/ui/theme.h"
+#include "kernel/win/winman.h"
 #include "kernel/vfs/fat32.h"
 #include "kernel/vfs/hypefs.h"
 #include "kernel/win/xau.h"
@@ -1683,6 +1686,38 @@ namespace hype::hxrt {
     // the terminal WndProc (paint + keyboard through XAU_MSG_*).
     void hxshell_register_xau() noexcept {
         hype::win::xau_register_class("HxShell", &hxshell_wndproc, 0, 0);
+    }
+
+    namespace {
+
+        // Wheel events ride the shared input bus (same pattern as
+        // HxFiles): positive delta pages the scrollback up.
+        void sh_input_event(void*, const hype::input::InputEvent& e) noexcept {
+            if (e.type != hype::input::InputEventType::Relative ||
+                e.code != hype::input::rel_wheel_code) {
+                return;
+            }
+            if (term_win == hype::win::XAU_INVALID ||
+                hype::session::session_locked()) {
+                return;
+            }
+            const hype::win::Win* w = hype::win::wm_focused();
+            if (w == nullptr || !str_equals(w->app_name, "HxShell")) {
+                return;
+            }
+            hcpp::i64 next = static_cast<hcpp::i64>(scroll_back) +
+                static_cast<hcpp::i32>(e.value) * 3;
+            const hcpp::i64 max_back = line_count;
+            if (next > max_back) next = max_back;
+            if (next < 0) next = 0;
+            scroll_back = static_cast<hcpp::u32>(next);
+            hype::win::xau_invalidate(term_win, nullptr);
+        }
+
+    }
+
+    void hxshell_subscribe_input() noexcept {
+        hype::input::subscribe_keys(&sh_input_event, nullptr);
     }
 
 }

@@ -23,6 +23,7 @@ namespace hype::hxrt {
         serial::write(hxrt_register(gdxfdemo_app()) ? "GDXFDemo" : "fail");
         serial::write_char(',');
         hxshell_register_xau();
+        hxshell_subscribe_input();
         serial::write_line(hxrt_register(hxshell_app()) ? "HxShell"
                                                       : "fail");
         serial::write_line(hxrt_register(hxfiles_app()) ? "HxFiles"
