@@ -10,6 +10,7 @@
 #include "kernel/codecapps/registry.h"
 #include "kernel/vfs/hypefs.h"
 #include "kernel/ui/canvas.h"
+#include "kernel/font/hypetext.h"
 #include "kernel/ui/hyperui.h"
 #include "kernel/ui/theme.h"
 #include "kernel/win/xau.h"
@@ -83,17 +84,38 @@ namespace hype::hxrt {
 
         codec::PcmBuf player_pcm{};
         bool player_have_pcm = false;
+        char player_track[64] = {0};
+        bool player_playing = false;
+
+        void player_set_track(const char* path) noexcept {
+            hcpp::u32 n = 0;
+            const char* leaf = path;
+            for (hcpp::u32 i = 0; path[i] != '\0'; ++i) {
+                if (path[i] == '/') leaf = path + i + 1;
+            }
+            while (leaf[n] != '\0' && n + 1 < sizeof(player_track)) {
+                player_track[n] = leaf[n];
+                ++n;
+            }
+            player_track[n] = '\0';
+        }
 
         // Streams the next burst of the decoded track into the pipe.
         // Returns false when the track ended or nothing fits.
         bool player_burst() noexcept {
-            if (!player_have_pcm) {
+            if (!player_have_pcm || !player_playing) {
                 return false;
             }
             static hcpp::i16 conv[4096 * 2];
-            const hcpp::u32 chunk = player_convert(player_pcm, conv, 4096);
+            hcpp::u32 chunk = player_convert(player_pcm, conv, 4096);
             if (chunk == 0) {
-                return false;
+                // Loop: restart the track instead of stopping — the
+                // desktop player is ambient until the user stops it.
+                player_src_cursor = 0;
+                chunk = player_convert(player_pcm, conv, 4096);
+                if (chunk == 0) {
+                    return false;
+                }
             }
             return pipe_write("audio.out",
                               reinterpret_cast<const hcpp::u8*>(conv),
@@ -141,12 +163,79 @@ namespace hype::hxrt {
             pipe_open("audio.out", true);
             player_pcm = buf;
             player_have_pcm = true;
+            player_playing = true;
             player_src_cursor = 0;
+            player_set_track(path);
             hcpp::u32 pushed = 0;
             while (pushed < 8 && player_burst()) {
                 ++pushed;
             }
             return pushed != 0;
+        }
+
+        // AudioPlayer window: track name, progress bar (decode cursor
+        // vs total frames), play state. Repaints are driven by the
+        // audio pump invalidating the window a few times per second.
+        void player_paint_ui(hcpp::graphics::Framebuffer& fb,
+                             const ui::Rect& box,
+                             const ui::Rect& clip) noexcept {
+            ui::Canvas canvas(fb);
+            canvas.set_clip(clip);
+            const ui::Theme& theme = ui::theme_active();
+            canvas.fill_rect(box, canvas.color(theme.card));
+            hcpp::i32 y = box.y + 14;
+            hype::font::text_draw(fb, box.x + 14, y, "AudioPlayer",
+                            canvas.color(theme.accent), 15);
+            y += 26;
+            hype::font::text_draw(fb, box.x + 14, y,
+                            player_track[0] != '\0' ? player_track
+                                                     : "no track",
+                            canvas.color(theme.fg), 13);
+            y += 24;
+            // Progress bar: decode cursor vs total frames.
+            const hcpp::i32 bar_w = box.w - 28;
+            const hcpp::i32 bar_h = 10;
+            ui::rui_control_bg(canvas, ui::Rect{box.x + 14, y, bar_w, bar_h},
+                               theme.secondary, theme.border);
+            hcpp::u32 pct = 0;
+            if (player_have_pcm && player_pcm.frames != 0) {
+                const hcpp::u64 cur = player_src_cursor >> 16;
+                pct = static_cast<hcpp::u32>((cur * 100) / player_pcm.frames);
+                if (pct > 100) pct = 100;
+            }
+            if (pct != 0) {
+                canvas.fill_rect(ui::Rect{box.x + 15, y + 1,
+                                          (bar_w - 2) * static_cast<hcpp::i32>(pct) / 100,
+                                          bar_h - 2},
+                                 canvas.color(theme.accent));
+            }
+            y += 20;
+            hype::font::text_draw(fb, box.x + 14, y,
+                            player_playing ? "playing" : "stopped",
+                            canvas.color(theme.muted_fg), 11);
+        }
+
+        hcpp::i32 player_wndproc(win::XAU xw, hcpp::u32 msg, hcpp::u64 wp,
+                                 hcpp::u64 lp) noexcept {
+            switch (msg) {
+                case win::XAU_MSG_PAINT: {
+                    const win::XauDC* dc =
+                        reinterpret_cast<const win::XauDC*>(lp);
+                    if (dc != nullptr && dc->fb != nullptr &&
+                        dc->fb->valid() && !dc->client.empty()) {
+                        player_paint_ui(*dc->fb, dc->client, dc->clip);
+                    }
+                    return 0;
+                }
+                case win::XAU_MSG_LBUTTONDOWN:
+                    // Click toggles play/stop: stopping just halts the
+                    // burst feed; the device falls back to its tone.
+                    player_playing = !player_playing;
+                    win::xau_invalidate(xw, nullptr);
+                    return 0;
+                default:
+                    return win::xau_defproc(xw, msg, wp, lp);
+            }
         }
 
         void player_entry(AppCtx&) noexcept {
@@ -444,6 +533,7 @@ namespace hype::hxrt {
 
     void panel_register_xau() noexcept {
         hype::win::xau_register_class("ShellEnginePanel", &panel_wndproc, 0, 0);
+        hype::win::xau_register_class("AudioPlayer", &player_wndproc, 0, 0);
     }
 
     // Idle-loop pump: move player bursts through the provider into the
