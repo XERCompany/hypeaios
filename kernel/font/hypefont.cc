@@ -22,6 +22,21 @@ namespace hype::font {
     extern const hcpp::u8 dejavu_serif_zlib[];
     extern const hcpp::u32 dejavu_serif_zlib_size;
     extern const hcpp::u32 dejavu_serif_size;
+    extern const hcpp::u8 roboto_zlib[];
+    extern const hcpp::u32 roboto_zlib_size;
+    extern const hcpp::u32 roboto_size;
+    extern const hcpp::u8 open_sans_zlib[];
+    extern const hcpp::u32 open_sans_zlib_size;
+    extern const hcpp::u32 open_sans_size;
+    extern const hcpp::u8 lato_zlib[];
+    extern const hcpp::u32 lato_zlib_size;
+    extern const hcpp::u32 lato_size;
+    extern const hcpp::u8 roboto_mono_zlib[];
+    extern const hcpp::u32 roboto_mono_zlib_size;
+    extern const hcpp::u32 roboto_mono_size;
+    extern const hcpp::u8 inter_zlib[];
+    extern const hcpp::u32 inter_zlib_size;
+    extern const hcpp::u32 inter_size;
 
     namespace {
 
@@ -47,6 +62,18 @@ namespace hype::font {
                 case FontSerif:
                     return {dejavu_serif_zlib, dejavu_serif_zlib_size,
                             dejavu_serif_size};
+                case FontRoboto:
+                    return {roboto_zlib, roboto_zlib_size, roboto_size};
+                case FontOpenSans:
+                    return {open_sans_zlib, open_sans_zlib_size,
+                            open_sans_size};
+                case FontLato:
+                    return {lato_zlib, lato_zlib_size, lato_size};
+                case FontRobotoMono:
+                    return {roboto_mono_zlib, roboto_mono_zlib_size,
+                            roboto_mono_size};
+                case FontInter:
+                    return {inter_zlib, inter_zlib_size, inter_size};
                 default:
                     return {montserrat_zlib, montserrat_zlib_size,
                             montserrat_size};
@@ -89,6 +116,11 @@ namespace hype::font {
         load_face(FontDejaVuSans);
         load_face(FontMono);
         load_face(FontSerif);
+        load_face(FontRoboto);
+        load_face(FontOpenSans);
+        load_face(FontLato);
+        load_face(FontRobotoMono);
+        load_face(FontInter);
         return loaded;
     }
 

@@ -15,6 +15,11 @@ FACES = [
     ("dejavu_sans", "DejaVuSans.ttf"),
     ("dejavu_sans_mono", "DejaVuSansMono.ttf"),
     ("dejavu_serif", "DejaVuSerif.ttf"),
+    ("roboto", "Roboto.ttf"),
+    ("open_sans", "OpenSans.ttf"),
+    ("lato", "Lato.ttf"),
+    ("roboto_mono", "RobotoMono.ttf"),
+    ("inter", "Inter.ttf"),
 ]
 
 

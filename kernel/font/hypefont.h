@@ -22,7 +22,12 @@ namespace hype::font {
         FontDejaVuSans = 1,
         FontMono = 2,       // DejaVu Sans Mono — consoles/terminals
         FontSerif = 3,
-        FontFaceCount = 4,
+        FontRoboto = 4,
+        FontOpenSans = 5,
+        FontLato = 6,
+        FontRobotoMono = 7,
+        FontInter = 8,
+        FontFaceCount = 9,
     };
 
     bool font_init() noexcept;
