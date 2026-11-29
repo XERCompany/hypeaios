@@ -118,6 +118,9 @@ namespace hype::wifi { bool sae_selftest() noexcept; }
 namespace hype::codec::audio { bool speech_selftest() noexcept; }
 namespace hype::net { bool ical_selftest() noexcept; bool rtsp_selftest() noexcept; bool caldav_selftest() noexcept; }
 namespace hype::codec::audio { bool wavpack_selftest() noexcept; }
+namespace hype::codec::audio { bool tta_selftest() noexcept; }
+namespace hype::codec::audio { bool shn_selftest() noexcept; }
+namespace hype::codec::audio { bool mpc_selftest() noexcept; }
 
 namespace {
 
@@ -421,6 +424,9 @@ namespace {
         hype::net::rtsp_selftest();
         hype::net::caldav_selftest();
         hype::codec::audio::wavpack_selftest();
+        hype::codec::audio::tta_selftest();
+        hype::codec::audio::shn_selftest();
+        hype::codec::audio::mpc_selftest();
         video_decode_selftest_ok = hype::video::video_decode_selftest();
         // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
         // ztext crc32/inflate/deflate/zlib/gzip/errors/big markers.
