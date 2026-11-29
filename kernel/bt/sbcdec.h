@@ -5,6 +5,7 @@ namespace hype::bt {
     struct SbcDecoder {
         hcpp::i32 v[2][170];
         int offset[2][16];
+        long long sb_sample[16][2][8];
     };
     void sbcdec_init(SbcDecoder& dec) noexcept;
     // decode one sbc frame into interleaved 16-bit pcm.

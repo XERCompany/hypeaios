@@ -139,7 +139,7 @@ namespace hype::bt {
         int bits[2][8] = {};
         calc_bits(sf, bitpool, (b1 >> 6) & 3, bits);
         hcpp::size_t bitpos = pos * 8;
-        static thread_local long long sb_sample[16][2][8];
+        long long (*sb_sample)[2][8] = dec.sb_sample;
         for (int blk = 0; blk < blocks; ++blk)
             for (int c = 0; c < channels; ++c)
                 for (int sb = 0; sb < 8; ++sb) {
