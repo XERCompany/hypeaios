@@ -187,7 +187,7 @@ namespace hype::codec::audio {
                     for (int it = 0; it < 20 && fr > 0.0001f; ++it)
                         fr = 0.5f * (fr + sq / fr);
                     int q = static_cast<int>(sq * fr + 0.5f);
-                    if (q > 16) q = 16;
+                    if (q > 15) q = 15;  // 16 would need escape bits — clamped out
                     if (q > maxq) maxq = q;
                     quant[ch][i] = spec[ch][i] < 0 ? -q : q;
                 }
