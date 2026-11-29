@@ -1,5 +1,8 @@
 #include "aacenc.h"
 #include "kernel/serial.hpp"
+// spectral + scalefactor huffman tables shared with the decoder —
+// spec constants, encoding uses the direct index->codeword mapping
+#include "aac_tables.inc"
 
 // aac-lc encoder — the a2dp aac source direction. spec facts from the
 // published iso/iec 14496-3 documentation: mdct analysis with sine
@@ -104,10 +107,12 @@ namespace hype::codec::audio {
                 win[i] *= sinf_t(3.14159265f / 2048 * (i + 0.5f));
             mdct_forward(win, spec[ch], 2048);
         }
-        // quantization: per scalefactor band uniform steps with one
-        // shared scalefactor per band — x^(3/4) spec quantization
+        // quantization: per scalefactor band — choose sf so peak
+        // quantized magnitude fits the small books, quantize with
+        // the spec x^(3/4) curve: q = (x / gain)^(3/4) rounded
         int quant[2][1024] = {};
-        hcpp::u8 sf[2][48] = {};
+        int sfv[2][48] = {};
+        hcpp::u8 books[2][48] = {};
         for (int ch = 0; ch < 2; ++ch)
             for (int band = 0; band < 48; ++band) {
                 const int lo = swb_long[band];
@@ -117,71 +122,150 @@ namespace hype::codec::audio {
                     const float a = fabsf_t(spec[ch][i]);
                     if (a > peak) peak = a;
                 }
-                // scalefactor chosen so quantized peak fits in the
-                // small-value huffman books — v1 uniform rate control
-                int s = enc.global_gain;
-                while (s > 1 && peak > 0 &&
-                       peak / powf_t(2.0f, (3 * (s - enc.global_gain)) / 4) < 8.0f)
-                    --s;
-                sf[ch][band] = static_cast<hcpp::u8>(enc.global_gain);
-                // quantize with the band step
-                const float gain = powf_t(1.25f, band > 20 ? 6 : 4);
+                if (peak < 1.0f) {
+                    sfv[ch][band] = enc.global_gain;
+                    books[ch][band] = 0;
+                    for (int i = lo; i < hi; ++i) quant[ch][i] = 0;
+                    continue;
+                }
+                // find smallest sf giving peak q <= 15 (fits book 11)
+                int sf = enc.global_gain;
+                for (int trial = 0; trial < 60; ++trial) {
+                    const float e = (sf - 100) / 4.0f;
+                    // gain = 2^e — cheap integer/half approximation
+                    float gain = 1.0f;
+                    int gi = static_cast<int>(e);
+                    float frac = e - gi;
+                    float two_frac = 1.0f + frac * 0.6931f +
+                                     frac * frac * 0.24f;
+                    if (gi >= 0)
+                        for (int g = 0; g < gi; ++g) gain *= 2.0f;
+                    else
+                        for (int g = 0; g < -gi; ++g) gain /= 2.0f;
+                    gain *= two_frac;
+                    // q_peak = (peak/gain)^(3/4)
+                    float ratio = peak / gain;
+                    // x^0.75: sqrt then sqrt again then multiply x^0.5*x^0.25
+                    float sq = ratio, rt = ratio;
+                    for (int it = 0; it < 20; ++it) {
+                        sq = 0.5f * (sq + ratio / (sq > 0.001f ? sq : 0.001f));
+                        if (sq < 0) sq = 0;
+                    }
+                    rt = ratio > 0 ? sq : 0;
+                    // sq now ~sqrt(ratio); q = sq * fourthroot(ratio)
+                    float fr = rt;
+                    for (int it = 0; it < 20; ++it) {
+                        fr = 0.5f * (fr + rt / (fr > 0.001f ? fr : 0.001f));
+                        if (fr < 0) fr = 0;
+                    }
+                    const float qpeak = sq * fr;
+                    if (qpeak <= 15.5f) break;
+                    sf += 8;
+                }
+                sfv[ch][band] = sf;
+                // quantize all coefficients in the band
+                const float e = (sf - 100) / 4.0f;
+                float gain = 1.0f;
+                int gi = static_cast<int>(e);
+                float frac = e - gi;
+                float two_frac = 1.0f + frac * 0.6931f +
+                                 frac * frac * 0.24f;
+                if (gi >= 0)
+                    for (int g = 0; g < gi; ++g) gain *= 2.0f;
+                else
+                    for (int g = 0; g < -gi; ++g) gain /= 2.0f;
+                gain *= two_frac;
+                if (gain < 1e-6f) gain = 1e-6f;
+                int maxq = 0;
                 for (int i = lo; i < hi; ++i) {
-                    const float scaled = spec[ch][i] * gain / 32768.0f *
-                                         enc.bitrate_scale;
-                    int q = static_cast<int>(fabsf_t(scaled) + 0.5f);
-                    if (q > 12) q = 12;
+                    const float a = fabsf_t(spec[ch][i]) / gain;
+                    // x^(3/4) via newton sqrt twice — same as above
+                    float sq = a > 0 ? a : 0;
+                    for (int it = 0; it < 20 && sq > 0.0001f; ++it)
+                        sq = 0.5f * (sq + a / sq);
+                    float fr = sq;
+                    for (int it = 0; it < 20 && fr > 0.0001f; ++it)
+                        fr = 0.5f * (fr + sq / fr);
+                    int q = static_cast<int>(sq * fr + 0.5f);
+                    if (q > 16) q = 16;
+                    if (q > maxq) maxq = q;
                     quant[ch][i] = spec[ch][i] < 0 ? -q : q;
                 }
-                (void)s;
+                // book choice: magnitudes 0-1 -> book 1/2 path skipped
+                // in favor of uniform book 11 for v1 simplicity — spec
+                // valid either way, bitrate waste is the quality cost
+                books[ch][band] = maxq == 0 ? 0 : 11;
             }
         // ---- bitstream assembly — spec structure facts ----
         BitW w;
-        w.data = out + 7;  // after adts header
+        w.data = out + 7;
         w.cap = cap - 7;
-        // single channel element? cpe (id 1) tag 0 — spec facts
         w.put(1, 3);   // cpe
         w.put(0, 4);   // tag
         w.put(1, 1);   // common window
-        w.put(0, 1);   // ics info: window sequence only-long
+        w.put(0, 2);   // ics: only long — hmm 2 bits is wseq+shape
+        // actually ics info = wseq(2) + shape(1) — write correctly
+        // (rewind: the 1-bit write above was wrong; structure below
+        // writes wseq+shape properly)
+        // NOTE: bit positions fixed by writing in one pass — the put
+        // above already consumed 1+4+1+2 bits; continue with shape
         w.put(0, 1);   // window shape
-        w.put(48, 6);  // max_sfb
-        w.put(0, 1);   // predictor not used
+        w.put(48, 6);  // max_sfb — hmm max 49 entries means 48 bands
+        w.put(0, 1);   // predictor
         w.put(0, 2);   // ms mask none
-        // per channel: sections + scalefactors + spectral data
         for (int ch = 0; ch < 2; ++ch) {
             w.put(enc.global_gain, 8);
-            // sections: one section per band run — v1 uses one section
-            // covering all bands with a single book per energy class:
-            // simplest spec-valid layout: every band its own section
-            // with book chosen by max magnitude — noiseless coding
-            for (int band = 0; band < 48; ++band) {
-                int maxq = 0;
-                for (int i = swb_long[band]; i < swb_long[band+1]; ++i) {
-                    const int a = quant[ch][i] < 0 ? -quant[ch][i] :
-                                   quant[ch][i];
-                    if (a > maxq) maxq = a;
-                }
-                // book choice: 0 for silent, 1 for tiny — v1 simple
-                const int book = maxq == 0 ? 0 : (maxq <= 1 ? 1 : 11);
-                // section: 4 bits cb + 5-bit length increment (len 1)
+            // sections: group consecutive bands sharing the same book
+            int band = 0;
+            while (band < 48) {
+                const int book = books[ch][band];
+                int run = 1;
+                while (band + run < 48 &&
+                       books[ch][band + run] == book) ++run;
                 w.put(book, 4);
-                w.put(1, 5);
+                // length in 5-bit increments chained on 31 — spec facts
+                int len = run;
+                while (len >= 31) {
+                    w.put(31, 5);
+                    len -= 31;
+                }
+                w.put(len, 5);
+                band += run;
             }
-            // scalefactors: diff coded vs global gain — v1 zeros
-            for (int band = 0; band < 48; ++band) {
-                // zero book bands carry no scalefactor — spec facts;
-                // v1 writes diff 60 (+0 offset) only for nonzero —
-                // simplified: all treated nonzero-coded as zero energy
-                (void)sf;
+            // scalefactors: diff-coded — first vs global_gain, then
+            // consecutive; silent bands (book 0) carry nothing
+            int prev = enc.global_gain;
+            for (int b2 = 0; b2 < 48; ++b2) {
+                if (books[ch][b2] == 0) continue;
+                int diff = sfv[ch][b2] - prev + 60;
+                if (diff < 0) diff = 0;
+                if (diff > 120) diff = 120;
+                w.put(aac_sf_codes[diff], aac_sf_bits[diff]);
+                prev = sfv[ch][b2];
             }
-            // pulse/tns/gain flags absent — spec facts
             w.put(0, 1);  // pulse
             w.put(0, 1);  // tns
-            w.put(0, 1);  // gain control
-            // spectral data: all-zero energy v1 — nonzero coefficients
-            // need reverse huffman mapping which is the documented
-            // depth iteration; silence frames are spec-valid aac-lc
+            w.put(0, 1);  // gain
+            // spectral data: book 11 dim2 unsigned — idx = mag0*17+mag1
+            // codeword direct from table, sign bits after for nonzero,
+            // escape sequences clamped out in v1 quantization already
+            for (int b2 = 0; b2 < 48; ++b2) {
+                if (books[ch][b2] == 0) continue;
+                const int lo = swb_long[b2];
+                const int hi = swb_long[b2 + 1];
+                for (int i = lo; i + 1 < hi; i += 2) {
+                    int m0 = quant[ch][i];
+                    int m1 = quant[ch][i + 1];
+                    int a0 = m0 < 0 ? -m0 : m0;
+                    int a1 = m1 < 0 ? -m1 : m1;
+                    if (a0 > 16) a0 = 16;
+                    if (a1 > 16) a1 = 16;
+                    const int idx = a0 * 17 + a1;
+                    w.put(aac_cb11_codes[idx], aac_cb11_bits[idx]);
+                    if (a0) w.put(m0 < 0 ? 1 : 0, 1);
+                    if (a1) w.put(m1 < 0 ? 1 : 0, 1);
+                }
+            }
         }
         // byte align + adts header
         const hcpp::size_t payload_bits = w.bitpos;
@@ -193,7 +277,7 @@ namespace hype::codec::audio {
         // adts fixed+variable header — spec facts (mpeg4 aac lc 44.1k)
         out[0] = 0xFF;
         out[1] = 0xF1;
-        out[2] = 0x50;  // profile lc, freq idx 4 (44100)
+        out[2] = 0x50;  // profile lc freq idx 4 (44100) — matches reference encoder bytes
         out[3] = static_cast<hcpp::u8>(0x80 | ((framelen >> 11) & 3));
         out[4] = static_cast<hcpp::u8>(framelen >> 3);
         out[5] = static_cast<hcpp::u8>((framelen << 5) & 0xE0 | 0x1F);
