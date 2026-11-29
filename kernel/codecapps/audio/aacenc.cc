@@ -55,24 +55,46 @@ namespace hype::codec::audio {
             for (int i = 0; i < q; ++i) r *= base;
             return r;
         }
+        // double-precision trig — the mdct angle arguments reach
+        // thousands of radians; float range-reduction loses several
+        // bits of phase, which smeared a pure sine across every band
+        double sin_d(double x) noexcept {
+            // reduce mod 2pi in double — keeps milliradian accuracy
+            // out to the largest angles this file produces
+            const double tau = 6.283185307179586;
+            x = x - static_cast<long long>(x / tau) * tau;
+            if (x > 3.141592653589793) x -= tau;
+            if (x < -3.141592653589793) x += tau;
+            const double x2 = x * x;
+            return x * (1 - x2/6 + x2*x2/120 - x2*x2*x2/5040 +
+                        x2*x2*x2*x2/362880);
+        }
         // forward mdct: X[k] = sum x[n] cos(2pi/N (n+1/2+N/8)(k+1/2))
-        // — spec facts, inverse of the decoder imdct
+        // — spec facts, inverse of the decoder imdct. The ×2 factor
+        // matches the decoder-side imdct normalization so decoded
+        // amplitude lands at the input amplitude.
         void mdct_forward(const float* in, float* out, int n) noexcept {
             const int n2 = n / 2;
+            const double step = 6.283185307179586 / n;
             for (int k = 0; k < n2; ++k) {
-                float acc = 0;
+                double acc = 0;
                 for (int i = 0; i < n; ++i)
-                    acc += in[i] * cosf_t(
-                        6.2831853f / n *
-                        (i + 0.5f + n / 8.0f) * (k + 0.5f));
-                out[k] = acc;
+                    acc += static_cast<double>(in[i]) * sin_d(
+                        step * (i + 0.5 + n / 8.0) * (k + 0.5) +
+                        1.5707963267948966);
+                out[k] = static_cast<float>(acc * 2.0);
             }
         }
         // scalefactor band boundaries 44.1k long window — spec facts
-        const hcpp::u16 swb_long[49] = {
-            0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,64,72,80,88,96,108,
-            120,132,144,156,172,188,204,220,240,260,284,308,336,364,396,
-            432,472,516,560,608,664,724,788,856,928,1024
+        // spec table 4.5.4.1 — 44100/48000 Hz long windows, 49 bands.
+        // was previously a hand-invented 48-band table diverging after
+        // 188 — decoders count coefficients per THEIR table, so every
+        // nonzero frame desynchronized ("invalid band type" in ffmpeg)
+        const hcpp::u16 swb_long[50] = {
+            0,4,8,12,16,20,24,28,32,36,40,48,56,64,72,80,88,96,108,
+            120,132,144,160,176,196,216,240,264,292,320,352,384,416,
+            448,480,512,544,576,608,640,672,704,736,768,800,832,864,
+            896,928,1024
         };
     }
 
@@ -111,10 +133,10 @@ namespace hype::codec::audio {
         // quantized magnitude fits the small books, quantize with
         // the spec x^(3/4) curve: q = (x / gain)^(3/4) rounded
         int quant[2][1024] = {};
-        int sfv[2][48] = {};
-        hcpp::u8 books[2][48] = {};
+        int sfv[2][49] = {};
+        hcpp::u8 books[2][49] = {};
         for (int ch = 0; ch < 2; ++ch)
-            for (int band = 0; band < 48; ++band) {
+            for (int band = 0; band < 49; ++band) {
                 const int lo = swb_long[band];
                 const int hi = swb_long[band + 1];
                 float peak = 0;
@@ -208,17 +230,17 @@ namespace hype::codec::audio {
         w.put(0, 1);   // ics reserved bit — mandatory, was missing
         w.put(0, 2);   // window sequence: only long
         w.put(0, 1);   // window shape
-        w.put(48, 6);  // max_sfb — hmm max 49 entries means 48 bands
+        w.put(49, 6);  // max_sfb — spec num_swb for 44.1k — hmm max 49 entries means 48 bands
         w.put(0, 1);   // predictor
         w.put(0, 2);   // ms mask none
         for (int ch = 0; ch < 2; ++ch) {
             w.put(enc.global_gain, 8);
             // sections: group consecutive bands sharing the same book
             int band = 0;
-            while (band < 48) {
+            while (band < 49) {
                 const int book = books[ch][band];
                 int run = 1;
-                while (band + run < 48 &&
+                while (band + run < 49 &&
                        books[ch][band + run] == book) ++run;
                 w.put(book, 4);
                 // length in 5-bit increments chained on 31 — spec facts
@@ -233,7 +255,7 @@ namespace hype::codec::audio {
             // scalefactors: diff-coded — first vs global_gain, then
             // consecutive; silent bands (book 0) carry nothing
             int prev = enc.global_gain;
-            for (int b2 = 0; b2 < 48; ++b2) {
+            for (int b2 = 0; b2 < 49; ++b2) {
                 if (books[ch][b2] == 0) continue;
                 int diff = sfv[ch][b2] - prev + 60;
                 if (diff < 0) diff = 0;
@@ -247,7 +269,7 @@ namespace hype::codec::audio {
             // spectral data: book 11 dim2 unsigned — idx = mag0*17+mag1
             // codeword direct from table, sign bits after for nonzero,
             // escape sequences clamped out in v1 quantization already
-            for (int b2 = 0; b2 < 48; ++b2) {
+            for (int b2 = 0; b2 < 49; ++b2) {
                 if (books[ch][b2] == 0) continue;
                 const int lo = swb_long[b2];
                 const int hi = swb_long[b2 + 1];
