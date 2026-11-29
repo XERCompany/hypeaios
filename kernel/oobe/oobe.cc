@@ -1,5 +1,6 @@
 #include "kernel/oobe/oobe.h"
 #include "kernel/hello/hello.h"
+#include "kernel/wifi/wifi.h"
 
 #include "kernel/cfg/settings.h"
 #include "kernel/font/hypetext.h"
@@ -445,6 +446,29 @@ namespace hype::oobe {
                     content_y += row_h;
                 }
                 content_y += 8;
+            }
+
+            // network step live status: wifi subsystem state + scan
+            // results count, painted under the radio rows so the user
+            // sees the wireless hardware come up in real time.
+            if (step == Step::Network) {
+                char status[80];
+                hcpp::u32 sp = 0;
+                const char* p1 = "wifi: ";
+                for (hcpp::u32 i = 0; p1[i] != '\0'; ++i) status[sp++] = p1[i];
+                const char* st = wifi::wifi_state_name();
+                for (hcpp::u32 i = 0; st[i] != '\0' && sp + 1 < sizeof(status); ++i)
+                    status[sp++] = st[i];
+                const char* p2 = "  networks: ";
+                for (hcpp::u32 i = 0; p2[i] != '\0'; ++i) status[sp++] = p2[i];
+                const hcpp::u32 nn = wifi::wifi_network_count();
+                if (nn >= 10) status[sp++] = static_cast<char>('0' + nn / 10);
+                status[sp++] = static_cast<char>('0' + nn % 10);
+                status[sp] = '\0';
+                draw_text(canvas, card.x + 32, content_y + 2,
+                          hcpp::StringView{status},
+                          canvas.color(theme.muted_fg), 12);
+                content_y += 22;
             }
 
             // fields
