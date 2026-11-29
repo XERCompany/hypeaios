@@ -1,5 +1,7 @@
 #include "kernel/net/tcp.h"
 
+#include "kernel/boot/bootsplash.h"
+
 #include "hcpp/memory.hpp"
 #include "kernel/interrupts/idt.h"
 #include "kernel/net/dns.h"
@@ -633,6 +635,7 @@ namespace hype::net {
                 mark_closed(*c, fl_abort);
                 break;
             }
+            hype::boot::boot_splash_pump();
             interrupts::pit_wait_ticks(1);
         }
         return c->state == TcpState::Established ? c : nullptr;

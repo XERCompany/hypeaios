@@ -5,6 +5,7 @@
 #include "kernel/font/hypefont.h"
 #include "kernel/font/hypetext.h"
 #include "kernel/interrupts/idt.h"
+#include "kernel/cfg/settings.h"
 #include "kernel/serial.hpp"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/theme.h"
@@ -49,6 +50,105 @@ namespace hype::boot {
 
         SplashState state{};
 
+        // ---- async tips: game-style loading hints in the user language ---
+        // Language comes from the OOBE persist key "oobe.lang" written at
+        // first run; default English before first boot completes.
+        struct TipSet {
+            const char* lang;
+            const char* const* tips;
+            hcpp::u32 count;
+        };
+
+        static const char* const tips_en[] = {
+            "Tip: talk is cheap, show me the code — Linus Torvalds",
+            "Tip: premature optimization is the root of all evil — Knuth",
+            "Tip: the best error message is the one never shown — Thomas Fuchs",
+            "Tip: machines should think, people should dream — HypeAI",
+            "Tip: first solve the problem, then write the code — John Johnson",
+            "Tip: intelligence is the ability to adapt to change — Hawking",
+            "Tip: every great system starts with a boot sector",
+            "Tip: the computer was born to solve problems that did not exist before — Gates",
+        };
+        static const char* const tips_ru[] = {
+            "Совет: болтун — находка для шпиона; код — для пользователя",
+            "Совет: преждевременная оптимизация — корень всех зол — Кнут",
+            "Совет: сначала решите задачу, затем пишите код — Джонсон",
+            "Совет: машины должны думать, люди — мечтать — HypeAI",
+            "Совет: интеллект — это способность адаптироваться к переменам — Хокинг",
+            "Совет: лучшее сообщение об ошибке — то, которое не показано",
+            "Совет: каждая великая система начинается с загрузочного сектора",
+            "Совет: простота — залог надёжности — Эдсгер Дейкстра",
+        };
+        static const char* const tips_de[] = {
+            "Tipp: erst das Problem lösen, dann den Code schreiben",
+            "Tipp: verfrühte Optimierung ist die Wurzel allen Übels — Knuth",
+            "Tipp: Maschinen sollen denken, Menschen sollen träumen — HypeAI",
+            "Tipp: Intelligenz ist die Fähigkeit, sich an Veränderung anzupassen",
+            "Tipp: jedes große System beginnt mit einem Bootsektor",
+            "Tipp: die beste Fehlermeldung ist die, die nie erscheint",
+        };
+        static const char* const tips_fr[] = {
+            "Astuce : résolvez d'abord le problème, puis écrivez le code",
+            "Astuce : l'optimisation prématurée est la racine de tous les maux — Knuth",
+            "Astuce : les machines doivent penser, les humains rêver — HypeAI",
+            "Astuce : chaque grand système commence par un secteur de boot",
+            "Astuce : le meilleur message d'erreur est celui qui ne s'affiche jamais",
+        };
+        static const char* const tips_es[] = {
+            "Consejo: primero resuelve el problema, luego escribe el código",
+            "Consejo: la optimización prematura es la raíz de todo mal — Knuth",
+            "Consejo: las máquinas deben pensar, las personas soñar — HypeAI",
+            "Consejo: todo gran sistema comienza con un sector de arranque",
+            "Consejo: el mejor mensaje de error es el que nunca se muestra",
+        };
+        static const char* const tips_pt[] = {
+            "Dica: primeiro resolva o problema, depois escreva o código",
+            "Dica: otimização prematura é a raiz de todos os males — Knuth",
+            "Dica: máquinas devem pensar, pessoas devem sonhar — HypeAI",
+            "Dica: todo grande sistema começa com um setor de boot",
+            "Dica: a melhor mensagem de erro é a que nunca aparece",
+        };
+        constexpr hcpp::u32 tips_en_count = 8;
+        constexpr hcpp::u32 tips_ru_count = 8;
+        constexpr hcpp::u32 tips_de_count = 6;
+        constexpr hcpp::u32 tips_fr_count = 5;
+        constexpr hcpp::u32 tips_es_count = 5;
+        constexpr hcpp::u32 tips_pt_count = 5;
+
+        struct TipState {
+            const char* const* tips = tips_en;
+            hcpp::u32 count = tips_en_count;
+            hcpp::u32 index = 0;
+            hcpp::u64 next_switch = 0;
+            bool lang_loaded = false;
+        };
+        TipState tip{};
+
+        bool str_eq(const char* a, const char* b) noexcept {
+            if (a == nullptr || b == nullptr) return false;
+            hcpp::size_t i = 0;
+            while (a[i] != 0 && b[i] != 0) {
+                if (a[i] != b[i]) return false;
+                ++i;
+            }
+            return a[i] == b[i];
+        }
+
+        void tip_load_language() noexcept {
+            if (tip.lang_loaded) return;
+            tip.lang_loaded = true;
+            const char* lang = cfg::settings_get("oobe.lang");
+            if (lang == nullptr) return;
+            if (str_eq(lang, "Русский")) { tip.tips = tips_ru; tip.count = tips_ru_count; }
+            else if (str_eq(lang, "Deutsch")) { tip.tips = tips_de; tip.count = tips_de_count; }
+            else if (str_eq(lang, "Français")) { tip.tips = tips_fr; tip.count = tips_fr_count; }
+            else if (str_eq(lang, "Español")) { tip.tips = tips_es; tip.count = tips_es_count; }
+            else if (str_eq(lang, "Português")) { tip.tips = tips_pt; tip.count = tips_pt_count; }
+        }
+
+        constexpr hcpp::u32 tip_rotate_ticks = 600;  // ~6 s at 100 Hz
+
+
         hcpp::u32 encode(hcpp::graphics::Framebuffer& fb, hcpp::u32 rgb) noexcept {
             return fb.encode_rgb(static_cast<hcpp::u8>(rgb >> 16),
                                  static_cast<hcpp::u8>(rgb >> 8),
@@ -74,6 +174,22 @@ namespace hype::boot {
             for (hcpp::u32 row = 0; row < h; ++row) {
                 state.fb->fill_rect(x, y + row, w, 1, bg_row_color(y + row));
             }
+        }
+
+        void paint_tip() noexcept {
+            if (state.fb == nullptr || tip.tips == nullptr) return;
+            tip_load_language();
+            const hcpp::u32 tip_y = state.bar_y + bar_height + label_gap + 34;
+            hcpp::u32 clear_h = 22;
+            if (font::hypefont_ready()) {
+                const hcpp::i32 line = font::text_line_height(label_ttf_px - 2);
+                if (line > 0) clear_h = static_cast<hcpp::u32>(line) + 4;
+            }
+            fill_bg_region(24, tip_y, state.fb->width() - 48, clear_h);
+            const char* text = tip.tips[tip.index % tip.count];
+            // center-ish: cap width; draw dimmer than stage label
+            boot_draw_text(*state.fb, 24, tip_y, text,
+                           encode_dim(*state.fb, state.accent_rgb, 2, 3), 1);
         }
 
         void paint_bar() noexcept {
@@ -194,6 +310,8 @@ namespace hype::boot {
         state.spin_cy = static_cast<hcpp::i32>(state.bar_y + bar_height / 2);
 
         paint_bar();
+        tip.next_switch = interrupts::pit_ticks() + tip_rotate_ticks;
+        paint_tip();
         boot_splash_spinner();
         serial::write_line("boot splash=shown");
     }
@@ -228,6 +346,32 @@ namespace hype::boot {
         serial::write("boot splash stage=");
         serial::write_dec32(state.stage);
         serial::write("\r\n");
+    }
+
+    // AsyncLoadSplashStage pump: non-blocking animation tick — rotates
+    // the spinner frame and swaps the tip every few seconds. Safe to
+    // call from any boot-context wait loop; paints only when something
+    // actually changed (TCG capture rule).
+    void boot_splash_pump() noexcept {
+        if (state.fb == nullptr) return;
+        const hcpp::u64 ticks = interrupts::pit_ticks();
+        if (ticks == 0) return;
+        if (tip.next_switch == 0) {
+            tip.next_switch = ticks + tip_rotate_ticks;
+        }
+        if (ticks >= tip.next_switch) {
+            tip.index = (tip.index + 1) % (tip.count != 0 ? tip.count : 1);
+            tip.next_switch = ticks + tip_rotate_ticks;
+            paint_tip();
+        }
+        // repaint only when the spinner frame actually advanced — under
+        // TCG a continuous repaint means captures catch mid-paint frames
+        static hcpp::u32 last_frame = 0xFFFFFFFF;
+        const hcpp::u32 frame = static_cast<hcpp::u32>((ticks / 4) % spinner_dots);
+        if (frame != last_frame) {
+            last_frame = frame;
+            boot_splash_spinner();
+        }
     }
 
     void boot_splash_spinner() noexcept {

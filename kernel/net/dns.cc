@@ -1,5 +1,7 @@
 #include "kernel/net/dns.h"
 
+#include "kernel/boot/bootsplash.h"
+
 #include "hcpp/memory.hpp"
 #include "kernel/interrupts/idt.h"
 #include "kernel/net/net.h"
@@ -171,6 +173,7 @@ namespace hype::net {
                         net_poll();
                         if (reply_done) break;
                         interrupts::pit_wait_ticks(1);
+                hype::boot::boot_splash_pump();
                     }
                     if (reply_done) {
                         result = reply_addr;

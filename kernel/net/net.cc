@@ -1,5 +1,7 @@
 #include "kernel/net/net.h"
 
+#include "kernel/boot/bootsplash.h"
+
 #include "hcpp/memory.hpp"
 #include "kernel/guard/nfuip.h"
 #include "kernel/interrupts/idt.h"
@@ -625,6 +627,7 @@ namespace hype::net {
             while (interrupts::pit_ticks() - start < dhcp_reply_ticks) {
                 net_poll();
                 if (dhcp_msg_seen == want_msg) return true;
+                hype::boot::boot_splash_pump();
                 interrupts::pit_wait_ticks(1);
             }
             return false;

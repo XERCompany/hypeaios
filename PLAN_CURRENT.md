@@ -254,3 +254,61 @@ Medical image computing, Activity recognition.
 12. WPA3-SAE в kernel/wifi
 13. Базовые cv-фильтры (gauss/median/sobel) в hcpp/cv
 14. RTSP/ONVIF клиент после TLS+X.509
+
+---
+
+# Волна 3 — GPU / PCIe / CPU / машинное обучение (2026-11-29)
+
+## 13. Графические карты (kernel/xdp, drivers)
+
+Источник: Graphics card.
+- GPU: от fixed-function к programmable shaders; современная карта —
+  тысячи параллельных ядер, собственная VRAM, DMA engines; интерфейсы:
+  VGA BIOS legacy, UEFI GOP, native drivers (Intel/NVIDIA/AMD)
+- Display pipeline: framebuffer → scanout → encoder → connector (HDMI/DP);
+  modesetting через EDID (наш edid.cc база есть)
+- План: kernel/gpu — modesetting abstraction, virtio-gpu первым,
+  Intel i915 как первая реальная цель (документирован открыто), затем
+  compute (OpenCL-подобный наш API) для ML-линии
+
+## 14. PCI Express (kernel/pci — углубление)
+
+Источник: PCI Express.
+- PCIe: point-to-point serial, lanes x1/x4/x8/x16, Gen1-6 (2.5-64 GT/s),
+  пер-пакетные транзакции TLP, config space 4К extended, MSI/MSI-X
+  (у нас pci_msix.cc есть), AER error reporting, hotplug
+- План: extended config space access через ECAM (mcfg.cc есть — связать),
+  MSI-X для сетевых/NVMe, AER logging в crash-report, PCIe hotplug
+
+## 15. CPU (kernel/arch)
+
+Источники: Central processing unit, Processor (computing).
+- CPU: fetch-decode-execute, pipelining, superscalar, OoO, branch
+  prediction, caches L1-L3, SMP/NUMA topology, simd SSE/AVX
+- План: SMP scheduler (apic.cc smp.cc заделы есть), CPU topology
+  discovery через CPUID, per-core scheduling domains, AVX для memcpy/
+  crypto fast paths где доступен (cpuid detect — память qemu64 урока)
+
+## 16. Машинное обучение (hcpp/ml + будущее)
+
+Источники: Machine learning, DeepMind Podracer (TPU RL frameworks),
+Edinburgh thesis (классика: hypothesis discovery / generalisation-from-
+experience — основы ML-теории), TPU wiki.
+- ML core: supervised/unsupervised/reinforcement; нейросети — тензорные
+  операции (matmul+activation) — чистая вычислительная работа, идеальна
+  для kernel-без-stdlib дизайна
+- TPU/Podracer: systolic array матричных умножений; урок — RL-фреймворки
+  эффективны на специализированных ускорителях, масштабирование через
+  параллелизм
+- План: hcpp/ml — tensor primitives (matvec/matmul/relu/softmax на
+  plain arrays), inference-only движок сначала (загрузка весов из
+  payload, quantized int8), потом training на CPU SIMD, compute на GPU
+  когда дойдёт волна 13
+
+## AsyncLoadSplashStage (реализовано в этой волне)
+
+- Экран загрузки не замирает: спиннер анимируется по PIT-тикам, советы
+  ротируются каждые ~6с, pump-hook встроен в длинные циклы ожидания
+  сети (DHCP/TCP/DNS) — перерисовка только при реальной смене кадра
+- Советы/цитаты ИИ и программирования на языке из OOBE ("oobe.lang"):
+  English/Русский/Deutsch/Français/Español/Português
