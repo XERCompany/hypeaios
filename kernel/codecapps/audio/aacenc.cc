@@ -203,12 +203,10 @@ namespace hype::codec::audio {
         w.put(1, 3);   // cpe
         w.put(0, 4);   // tag
         w.put(1, 1);   // common window
-        w.put(0, 2);   // ics: only long — hmm 2 bits is wseq+shape
-        // actually ics info = wseq(2) + shape(1) — write correctly
-        // (rewind: the 1-bit write above was wrong; structure below
-        // writes wseq+shape properly)
-        // NOTE: bit positions fixed by writing in one pass — the put
-        // above already consumed 1+4+1+2 bits; continue with shape
+        // ics_info bit order per spec/ffmpeg decode_ics_info:
+        // reserved(1) + window_sequence(2) + window_shape(1)
+        w.put(0, 1);   // ics reserved bit — mandatory, was missing
+        w.put(0, 2);   // window sequence: only long
         w.put(0, 1);   // window shape
         w.put(48, 6);  // max_sfb — hmm max 49 entries means 48 bands
         w.put(0, 1);   // predictor
@@ -267,6 +265,9 @@ namespace hype::codec::audio {
                 }
             }
         }
+        // end element terminator — raw data blocks must close with
+        // element id 7 before padding, spec fact
+        w.put(7, 3);
         // byte align + adts header
         const hcpp::size_t payload_bits = w.bitpos;
         hcpp::size_t framelen = 7 + (payload_bits + 7) / 8;

@@ -436,6 +436,11 @@ cos((k+0.5)(j-4)pi/8). Residual depth item: windowing/fold ordering in
 the polyphase analysis — decoded signal correlates +0.5 at correct lag,
 needs the bit-exact window direction iteration.
 
+AAC encoder bitstream milestone: silence frames now decode correctly
+in ffmpeg (ics reserved bit was missing; END element terminator added).
+Residual: invalid band type on nonzero spectral frames — scalefactor
+or spectral huffman emission drift, one more bit-trace iteration.
+
 VPN line: tls (existing) + openvpn structural (data/control packet
 framing, key-id, session id) + ikev2 structural (rfc7296 header/payload
 framing) — both compile-clean with selftests. Bluetooth mesh network
