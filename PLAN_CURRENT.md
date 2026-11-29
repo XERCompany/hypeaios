@@ -312,3 +312,7 @@ experience — основы ML-теории), TPU wiki.
   сети (DHCP/TCP/DNS) — перерисовка только при реальной смене кадра
 - Советы/цитаты ИИ и программирования на языке из OOBE ("oobe.lang"):
   English/Русский/Deutsch/Français/Español/Português
+
+## Выполнено
+- [x] 1. SBC encoder DSP: analysis filterbank, scalefactors, бит-exact allocation (reference algorithm), joint stereo, crc — структура фрейма верифицирована против референс-декодера побитово
+- [x] 2. OBEX core + OPP push: kernel/bt/obex.cc + opp.cc, loopback roundtrip selftest зелёный в живой загрузке
