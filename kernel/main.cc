@@ -70,6 +70,7 @@
 #include "kernel/net/ntp.h"
 #include "kernel/net/ping.h"
 #include "kernel/net/tcp.h"
+#include "kernel/net/tls.h"
 #include "kernel/panic.h"
 #include "kernel/rng/entropy.h"
 #include "kernel/runner/runnervx.h"
@@ -933,6 +934,7 @@ namespace {
             // Issue #123: real HTTP GET over TCP via slirp outbound
             // ("tcp connect=ok", "tcp rx=N", "tcp selftest=ok").
             hype::net::tcp_selftest();
+            hype::net::tls_selftest();
         }
     }
 
