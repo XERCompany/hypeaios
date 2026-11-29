@@ -1,4 +1,5 @@
 #include "kernel/oobe/oobe.h"
+#include "kernel/hello/hello.h"
 
 #include "kernel/cfg/settings.h"
 #include "kernel/font/hypetext.h"
@@ -294,7 +295,28 @@ namespace hype::oobe {
             if (step == Step::Timezone) sel = 15;
         }
 
+        void enroll_user_step() noexcept {
+            // Step::User wires to the real hello subsystem: register the
+            // account, enroll the chosen credential (PIN/password/passkey
+            // flash) with the typed secret.
+            if (field_len[0] == 0) return;
+            hcpp::StringView name(fields[0], field_len[0]);
+            hcpp::u32 uid = hello::hello_find_user(name);
+            if (uid == 0) uid = hello::hello_register_user(name);
+            if (uid == 0) return;
+            hello::HelloMethod method = hello::HelloMethod::PinCode;
+            if (sel == 1) method = hello::HelloMethod::Password;
+            else if (sel == 2) method = hello::HelloMethod::PasskeyFlash;
+            if (field_len[1] != 0) {
+                hello::hello_enroll(uid, method, fields[1], field_len[1]);
+            }
+            serial::write("oobe enroll uid=");
+            serial::write_dec32(uid);
+            serial::write("\r\n");
+        }
+
         void advance() noexcept {
+            if (step == Step::User) enroll_user_step();
             persist_step();
             if (step == Step::Identity) {
                 step = Step::Done;
