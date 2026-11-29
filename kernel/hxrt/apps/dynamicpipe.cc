@@ -11,6 +11,8 @@
 
 namespace hype::hxrt {
 
+    namespace ztext = hype::ztext; 
+
     namespace {
 
         constexpr hcpp::u32 pipe_magic = 0x48594450;  // "HYDP"
@@ -97,32 +99,76 @@ namespace hype::hxrt {
         return false;
     }
 
+    // Record layout inside the channel queue:
+    //   [raw_len u32][stored_len u32][compressed u8][payload stored_len]
+    // ztext channels deflate the payload when that saves space; readers
+    // inflate back to exactly raw_len bytes.
+
+    constexpr hcpp::u32 pipe_rec_hdr = 9;
+
     bool pipe_write(const char* name, const hcpp::u8* data,
                     hcpp::u32 bytes) noexcept {
         PipeChannel* ch = channel_find(name_hash(name));
-        if (ch == nullptr || bytes > pipe_buf_cap - ch->queued) {
+        if (ch == nullptr) {
             return false;
         }
-        // ztext channels: compress into a scratch tail when worthwhile;
-        // the frame header records raw vs compressed sizes either way.
-        hcpp::move(ch->buffer + ch->queued, data, bytes);
-        ch->queued += bytes;
+        static hcpp::u8 zbuf[pipe_buf_cap / 2];
+        const hcpp::u8* payload = data;
+        hcpp::u32 stored = bytes;
+        hcpp::u8 compressed = 0;
+        if (ch->ztext && bytes >= 64 && bytes <= sizeof(zbuf)) {
+            hcpp::size_t out_len = 0;
+            if (ztext::ztext_deflate(zbuf, sizeof(zbuf), data, bytes, out_len) &&
+                out_len + 16 < bytes) {
+                payload = zbuf;
+                stored = static_cast<hcpp::u32>(out_len);
+                compressed = 1;
+            }
+        }
+        if (pipe_rec_hdr + stored > pipe_buf_cap - ch->queued) {
+            return false;
+        }
+        hcpp::u8* w = ch->buffer + ch->queued;
+        hcpp::copy(w, &bytes, 4);
+        hcpp::copy(w + 4, &stored, 4);
+        w[8] = compressed;
+        hcpp::move(w + pipe_rec_hdr, payload, stored);
+        ch->queued += pipe_rec_hdr + stored;
         ++ch->write_seq;
         return true;
     }
 
+    // Reads one record: exactly the bytes of a single pipe_write, inflated
+    // when stored compressed. Returns 0 when empty or cap too small.
     hcpp::u32 pipe_read(const char* name, hcpp::u8* out,
                         hcpp::u32 cap) noexcept {
         PipeChannel* ch = channel_find(name_hash(name));
-        if (ch == nullptr || ch->queued == 0) {
+        if (ch == nullptr || ch->queued < pipe_rec_hdr) {
             return 0;
         }
-        const hcpp::u32 n = ch->queued < cap ? ch->queued : cap;
-        hcpp::move(out, ch->buffer, n);
-        ch->queued -= n;
-        hcpp::move(ch->buffer, ch->buffer + n, ch->queued);
+        hcpp::u32 raw_len = 0;
+        hcpp::u32 stored = 0;
+        hcpp::copy(&raw_len, ch->buffer, 4);
+        hcpp::copy(&stored, ch->buffer + 4, 4);
+        const hcpp::u8 compressed = ch->buffer[8];
+        if (raw_len > cap || pipe_rec_hdr + stored > ch->queued) {
+            return 0;
+        }
+        const hcpp::u8* payload = ch->buffer + pipe_rec_hdr;
+        hcpp::u32 produced = raw_len;
+        if (compressed != 0) {
+            hcpp::size_t out_len = 0;
+            if (!ztext::ztext_inflate(out, cap, payload, stored, out_len)) {
+                return 0;
+            }
+            produced = static_cast<hcpp::u32>(out_len);
+        } else {
+            hcpp::move(out, payload, raw_len);
+        }
+        ch->queued -= pipe_rec_hdr + stored;
+        hcpp::move(ch->buffer, ch->buffer + pipe_rec_hdr + stored, ch->queued);
         ++ch->read_seq;
-        return n;
+        return produced;
     }
 
     void dynamicpipe_selftest() noexcept {

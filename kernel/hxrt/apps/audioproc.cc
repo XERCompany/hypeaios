@@ -54,7 +54,7 @@ namespace hype::hxrt {
         // Pump: move whatever the players pushed into the device channel.
         // Resampling/mixing lands in wave 3 — both ends are 48k s16 stereo.
         void provider_pump() noexcept {
-            static hcpp::u8 xfer[4096];
+            static hcpp::u8 xfer[32768];
             const hcpp::u32 got = pipe_read("audio.out", xfer, sizeof(xfer));
             if (got != 0) {
                 pipe_write("audio.device", xfer, got);
@@ -108,7 +108,7 @@ namespace hype::hxrt {
         // when nothing is queued so the stream never underruns.
         void device_feed(hcpp::u32 frames) noexcept {
             device_ctl_poll();
-            static hcpp::u8 queued[4096];
+            static hcpp::u8 queued[32768];
             const hcpp::u32 got = pipe_read("audio.device", queued, sizeof(queued));
             if (got != 0) {
                 device_feed_samples(reinterpret_cast<const hcpp::i16*>(queued),
