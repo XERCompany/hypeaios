@@ -19,7 +19,7 @@ namespace hype::bt {
                 const int bit = (d[i >> 3] >> (7 - (i & 7))) & 1;
                 const int fb = bit ^ ((crc >> 7) & 1);
                 crc = static_cast<hcpp::u8>(crc << 1);
-                if (fb) crc ^= 0x07;
+                if (fb) crc ^= 0x1D;
             }
             return crc;
         }

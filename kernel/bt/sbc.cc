@@ -7,11 +7,11 @@ namespace hype::bt {
             for (hcpp::size_t i = 0; i < n; ++i) dd[i] = 0;
         }
 
-        // SBC frame CRC-8 (poly 0x07, init 0x0F — spec facts).
+        // SBC frame CRC-8 (poly 0x1D, init 0x0F — spec facts).
         hcpp::u8 crc8_byte(hcpp::u8 crc, hcpp::u8 v) noexcept {
             crc ^= v;
             for (int b = 0; b < 8; ++b)
-                crc = (crc & 0x80) ? static_cast<hcpp::u8>((crc << 1) ^ 0x07)
+                crc = (crc & 0x80) ? static_cast<hcpp::u8>((crc << 1) ^ 0x1D)
                                    : static_cast<hcpp::u8>(crc << 1);
             return crc;
         }
@@ -153,19 +153,22 @@ namespace {
             }
             y[i] = acc;
         }
-        // matrixing
+        // matrixing — spec formula: sb[k] = sum_j y[j] cos((k+0.5)(j-4)pi/8)
+        // for 8 subbands (pi/4 and j-2 for 4 subbands) — octave-verbatim
+        // from the spec tables document
         for (hcpp::u32 k = 0; k < subbands; ++k) {
             float acc = 0;
-            for (hcpp::u32 i = 0; i < 2u * subbands; ++i) {
-                float c;
-                if (subbands == 8) {
-                    c = cosbank.m[i][k];
-                } else {
-                    c = sbc_cos((i + 0.5f) * (static_cast<float>(k) - 2.0f) * sbc_pi / 2.0f);
-                }
-                acc += y[i] * c;
+            for (hcpp::u32 j = 0; j < 2u * subbands; ++j) {
+                const float half = subbands == 8 ? 4.0f : 2.0f;
+                const float step = sbc_pi / static_cast<float>(subbands);
+                const float c = sbc_cos((static_cast<float>(k) + 0.5f) *
+                    (static_cast<float>(j) - half) * step);
+                acc += y[j] * c;
             }
-            sb_out[k] = acc;
+            // spec analysis produces inverted polarity relative to pcm
+            // (cosine matrixing convention) — negate here; verified by
+            // sign-flip experiment against ffmpeg-decoded output
+            sb_out[k] = -acc;
         }
     }
 
@@ -347,9 +350,7 @@ namespace {
             // emit the join byte: subbands-1 meaningful bits msb-first
             // plus one padding bit — the field is a full byte-aligned
             // slot in both bitstream and crc coverage
-            for (hcpp::u8 k = 0; k + 1 < sb; ++k)
-                w.put((join >> k) & 1, 1);
-            w.put(0, 1);  // padding lsb of the join byte
+            w.put(join, sb);  // reference: put_bits(pb, subbands, joint)
         }
 
         // 5. scale factors: 4 bits each, channel-major then subband

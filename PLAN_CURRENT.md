@@ -423,3 +423,21 @@ security-политики ОС).
 - Результат на реальных ffmpeg-фреймах: 22/23 декодируются,
   корреляция 0.857 с эталоном. Оставшийся фрейм — сложная multi-group
   short конфигурация: gap в spectral ordering, следующая итерация.
+
+
+## Status update 2026-11-29 (late session)
+
+SBC encoder interop milestone: ffmpeg now accepts and decodes hypeai
+SBC frames (was: total rejection). Root causes fixed this pass:
+crc8 polynomial corrected to spec 0x1D (was 0x07), crc computed after
+joint+sf emission, joint bits written as full subbands-width msb-first
+field, analysis cosine matrixing corrected to spec formula
+cos((k+0.5)(j-4)pi/8). Residual depth item: windowing/fold ordering in
+the polyphase analysis — decoded signal correlates +0.5 at correct lag,
+needs the bit-exact window direction iteration.
+
+VPN line: tls (existing) + openvpn structural (data/control packet
+framing, key-id, session id) + ikev2 structural (rfc7296 header/payload
+framing) — both compile-clean with selftests. Bluetooth mesh network
+layer structural (pdu framing, addressing classes). hcpp/ml inference
+engine v1 (hxm format, dense layers, activations) — selftest green.
