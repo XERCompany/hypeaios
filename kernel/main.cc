@@ -135,6 +135,7 @@ namespace hcpp::ml { bool tensor_selftest() noexcept; }
 namespace hcpp::ml { bool infer_selftest() noexcept; }
 namespace hype::vpn { bool ovpn_selftest() noexcept; }
 namespace hype::vpn { bool ike_selftest() noexcept; }
+namespace hype::bt { bool mesh_selftest() noexcept; }
 namespace hype::bt { bool gatt_selftest() noexcept; }
 namespace hype::net { bool syncml_selftest() noexcept; }
 namespace hype::codec::audio { bool truehd_selftest() noexcept; }
@@ -467,6 +468,7 @@ namespace {
         hcpp::ml::infer_selftest();
         hype::vpn::ovpn_selftest();
         hype::vpn::ike_selftest();
+        hype::bt::mesh_selftest();
         hype::bt::gatt_selftest();
         hype::net::syncml_selftest();
         hype::codec::audio::truehd_selftest();
