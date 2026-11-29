@@ -109,7 +109,11 @@ extern "C" void *memset(void *dest, int value, hcpp::size_t n) noexcept;
 namespace hcpp { bool crypto_selftest() noexcept; }
 namespace hype::vpn { bool wg_selftest() noexcept; }
 namespace hype::bt { void obex_selftest() noexcept; void opp_selftest() noexcept; void avrcp_selftest() noexcept; }
-namespace hype::codec::audio { bool aac_selftest() noexcept; }
+namespace hype::codec::audio { bool aac_selftest() noexcept; bool aptx_selftest() noexcept; }
+namespace hype::display { bool hdmi_selftest() noexcept; }
+namespace hype::gfx { bool raster_selftest() noexcept; }
+namespace hcpp::cv { bool cv_selftest() noexcept; }
+namespace hcpp::color { bool oklab_selftest() noexcept; }
 
 namespace {
 
@@ -402,6 +406,11 @@ namespace {
         hype::bt::opp_selftest();
         hype::bt::avrcp_selftest();
         report("aac decode=", hype::codec::audio::aac_selftest());
+        hype::codec::audio::aptx_selftest();
+        hype::display::hdmi_selftest();
+        hype::gfx::raster_selftest();
+        hcpp::cv::cv_selftest();
+        hcpp::color::oklab_selftest();
         video_decode_selftest_ok = hype::video::video_decode_selftest();
         // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
         // ztext crc32/inflate/deflate/zlib/gzip/errors/big markers.
