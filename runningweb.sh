@@ -116,7 +116,7 @@ done
     echo "runningweb: no free VNC port in 5900-5909" >&2
     exit 1
 }
-qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900)) -device intel-hda -device hda-duplex,audiodev=snd0 $AUDIO_ARGS"
+qemu_common="-vnc 127.0.0.1:$((VNC_PORT - 5900)) -device intel-hda -device hda-duplex,audiodev=snd0 -netdev user,id=net0 -device virtio-net-pci,netdev=net0 $AUDIO_ARGS"
 
 QLOG=build/qemu-web.err
 

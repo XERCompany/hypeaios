@@ -34,14 +34,23 @@ namespace hype::userland {
             hcpp::u64 lo = 0;
             asm volatile("rdtsc" : "=d"(hi), "=a"(lo));
             hcpp::u64 entropy = (hi << 32) | lo;
-            hcpp::u64 rnd = 0;
-            hcpp::u8 ok = 0;
-            asm volatile("rdrand %1; setc %0"
-                         : "=q"(ok), "=r"(rnd)
-                         :
-                         : "cc");
-            if (ok != 0) {
-                entropy ^= rnd;
+            // RDRAND only when CPUID leaf1 ECX bit 30 says so — executing
+            // it on a cpu without the feature raises #UD (qemu64 lacks
+            // it; verified the hard way).
+            hcpp::u32 ceax = 0, cebx = 0, cecx = 0, cedx = 0;
+            asm volatile("cpuid"
+                         : "=a"(ceax), "=b"(cebx), "=c"(cecx), "=d"(cedx)
+                         : "a"(1), "c"(0));
+            if ((cecx & (1u << 30)) != 0) {
+                hcpp::u64 rnd = 0;
+                hcpp::u8 ok = 0;
+                asm volatile("rdrand %1; setc %0"
+                             : "=q"(ok), "=r"(rnd)
+                             :
+                             : "cc");
+                if (ok != 0) {
+                    entropy ^= rnd;
+                }
             }
             entropy ^= static_cast<hcpp::u64>(pid) * 0x9E3779B97F4A7C15ull;
             entropy ^= entropy >> 17;

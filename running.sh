@@ -54,7 +54,7 @@ find_ovmf() {
 case "$MODE" in
     bios)
         qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
-            -device intel-hda -device hda-duplex,audiodev=snd0 $AUDIO_ARGS \
+            -device intel-hda -device hda-duplex,audiodev=snd0 -netdev user,id=net0 -device virtio-net-pci,netdev=net0 $AUDIO_ARGS \
             -device sb16,audiodev=snd0 -device adlib,audiodev=snd0 \
             -device AC97,audiodev=snd0 \
             -device ES1370,audiodev=snd0 \
@@ -71,7 +71,7 @@ case "$MODE" in
         ;;
     display)
         qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
-            -device intel-hda -device hda-duplex,audiodev=snd0 $AUDIO_ARGS \
+            -device intel-hda -device hda-duplex,audiodev=snd0 -netdev user,id=net0 -device virtio-net-pci,netdev=net0 $AUDIO_ARGS \
             -serial stdio -no-reboot
         ;;
     test)
