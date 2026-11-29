@@ -1,6 +1,7 @@
 #include "kernel/oobe/oobe.h"
 #include "kernel/hello/hello.h"
 #include "kernel/wifi/wifi.h"
+#include "kernel/vpn/wireguard.h"
 
 #include "kernel/cfg/settings.h"
 #include "kernel/font/hypetext.h"
@@ -282,6 +283,19 @@ namespace hype::oobe {
                         append("|");
                         append(fields[0]);
                     }
+                    // WireGuard selected with a config paste: parse and
+                    // bring the tunnel up right away — the pump in the
+                    // main loop drives retransmits until established.
+                    if (sel == 1 && field_len[0] != 0) {
+                        fields[0][field_len[0]] = '\0';
+                        // the wizard field is single-line: semicolons
+                        // stand in for the config's line breaks
+                        for (hcpp::u32 ci = 0; ci < field_len[0]; ++ci)
+                            if (fields[0][ci] == ';') fields[0][ci] = '\n';
+                        if (vpn::wg_configure(fields[0])) {
+                            vpn::wg_up();
+                        }
+                    }
                     break;
                 }
                 case Step::Identity: {
@@ -480,7 +494,7 @@ namespace hype::oobe {
                     placeholders[1] = "pin / password / token secret";
                     masked[1] = true;
                 } else if (step == Step::Vpn) {
-                    placeholders[0] = "paste config or ss:// link (optional)";
+                    placeholders[0] = "wg config, ; as line breaks (optional)";
                 } else if (step == Step::Identity) {
                     placeholders[0] = "computer name";
                     placeholders[1] = "domain (optional)";
