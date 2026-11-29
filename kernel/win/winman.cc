@@ -579,9 +579,6 @@ namespace hype::win {
                 canvas.color(theme.border));
 
             const hcpp::i32 cy = strip.y + strip.h / 2;
-            canvas.fill_circle(strip.x + ui::ui_px(chrome_pad) + 3, cy, 3,
-                               canvas.color(theme.accent));
-
             const bool hot = hover_win == w.id;
 
             // Window-menu chip: ghost button — no border at rest, a

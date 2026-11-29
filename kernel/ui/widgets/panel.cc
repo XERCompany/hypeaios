@@ -128,17 +128,10 @@ namespace hype::ui {
         }
 
         const hcpp::i32 pad = static_cast<hcpp::i32>(theme.spacing_md);
+        // Flat shadcn chrome: no traffic-light dots, no accent puck —
+        // the hairline separator and typographic title carry the header.
         const hcpp::i32 chrome_cy = strip.y + strip.h / 2;
-        const hcpp::u32 chrome_rgbs[3] = {theme.destructive, theme.warning,
-                                          theme.success};
-        hcpp::i32 chrome_cx = strip.right() - pad - 4;
-        for (hcpp::size_t i = 0; i < 3; ++i) {
-            canvas.fill_circle(chrome_cx, chrome_cy, 4,
-                               canvas.color(rui_shade(chrome_rgbs[i], 40)));
-            chrome_cx -= 14;
-        }
-        canvas.fill_circle(strip.x + pad + 3, chrome_cy, 3,
-                           canvas.color(theme.accent));
+        (void)chrome_cy;
 
         if (title_.empty()) {
             return;
