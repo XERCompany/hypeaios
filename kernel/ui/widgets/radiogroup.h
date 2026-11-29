@@ -11,7 +11,7 @@ namespace hype::ui {
 
     class RadioGroup : public Widget, public Focusable {
     public:
-        static constexpr hcpp::size_t max_options = 8;
+        static constexpr hcpp::size_t max_options = 32;
 
         RadioGroup() noexcept = default;
 
@@ -21,6 +21,13 @@ namespace hype::ui {
 
         bool select(hcpp::size_t index) noexcept;
         hcpp::size_t selected() const noexcept;
+
+        // Visible window for long option lists (time zones etc):
+        // paint renders at most visible_count rows starting at
+        // first_visible; callers scroll the window around selected().
+        void set_visible_window(hcpp::size_t first, hcpp::size_t count) noexcept;
+        hcpp::size_t first_visible() const noexcept;
+        hcpp::size_t visible_window() const noexcept;
 
         void set_font(const hcpp::fonts::FontFace* font) noexcept;
         const hcpp::fonts::FontFace* font() const noexcept;
@@ -41,6 +48,8 @@ namespace hype::ui {
         const hcpp::fonts::FontFace* font_ = nullptr;
         hcpp::size_t count_ = 0;
         hcpp::size_t selected_ = 0;
+        hcpp::size_t first_visible_ = 0;
+        hcpp::size_t visible_window_ = 0;  // 0 = all
         bool focused_ = false;
     };
 

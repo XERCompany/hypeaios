@@ -38,6 +38,17 @@ namespace hype::ui {
     }
 
     hcpp::size_t RadioGroup::selected() const noexcept { return selected_; }
+    void RadioGroup::set_visible_window(hcpp::size_t first,
+                                        hcpp::size_t count) noexcept {
+        first_visible_ = first;
+        visible_window_ = count;
+    }
+    hcpp::size_t RadioGroup::first_visible() const noexcept {
+        return first_visible_;
+    }
+    hcpp::size_t RadioGroup::visible_window() const noexcept {
+        return visible_window_;
+    }
 
     void RadioGroup::set_font(const hcpp::fonts::FontFace* font) noexcept {
         font_ = font;
@@ -114,8 +125,17 @@ namespace hype::ui {
         const hcpp::fonts::FontFace* face = resolved_font();
         const hcpp::i32 row_h = row_height();
         const hcpp::i32 radius = circle_diameter / 2;
-        for (hcpp::size_t i = 0; i < count_; ++i) {
-            const hcpp::i32 row_y = b.y + static_cast<hcpp::i32>(i) * row_h;
+        // visible window: skip rows before first_visible_, render at
+        // most visible_window_ rows (0 means all)
+        const hcpp::size_t first = first_visible_ < count_ ? first_visible_
+                                                           : count_;
+        const hcpp::size_t limit = visible_window_ == 0 ? count_
+            : (first + visible_window_ < count_ ? first + visible_window_
+                                                : count_);
+        hcpp::size_t row_index = 0;
+        for (hcpp::size_t i = first; i < limit; ++i, ++row_index) {
+            const hcpp::i32 row_y =
+                b.y + static_cast<hcpp::i32>(row_index) * row_h;
             if (row_y + row_h > b.bottom()) {
                 break;
             }
