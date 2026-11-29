@@ -151,6 +151,25 @@ namespace hype::oobe {
                 const hcpp::i32 x_bot = cx + i * (screen.w / 8);
                 canvas.draw_line(x_top, horizon, x_bot, screen.h, grid);
             }
+            // CRT scanlines: sparse alpha darkening rows across the whole
+            // frame — the cyberpunk retro-terminal texture. Cheap: one
+            // row every 4px at very low alpha.
+            const hcpp::u32 dark = canvas.color(0x000000);
+            for (hcpp::i32 sy = 0; sy < screen.h; sy += 4) {
+                canvas.fill_rect_alpha(ui::Rect{0, sy, screen.w, 1}, dark, 34);
+            }
+            // Vignette: darken the four edges inward with alpha bands so
+            // the eye falls to the centered card.
+            for (hcpp::i32 band = 0; band < 5; ++band) {
+                const hcpp::u8 a = static_cast<hcpp::u8>(40 - band * 7);
+                const hcpp::i32 t = band * 14;
+                canvas.fill_rect_alpha(ui::Rect{0, t, screen.w, 12}, dark, a);
+                canvas.fill_rect_alpha(
+                    ui::Rect{0, screen.h - t - 12, screen.w, 12}, dark, a);
+                canvas.fill_rect_alpha(ui::Rect{t, 0, 12, screen.h}, dark, a);
+                canvas.fill_rect_alpha(
+                    ui::Rect{screen.w - t - 12, 0, 12, screen.h}, dark, a);
+            }
         }
 
         // ---- generic drawing helpers -----------------------------------
