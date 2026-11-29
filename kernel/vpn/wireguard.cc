@@ -1,5 +1,7 @@
 #include "kernel/vpn/wireguard.h"
 
+#include "kernel/time/rtc.h"
+
 #include "hcpp/blake2s.hpp"
 #include "hcpp/chacha20.hpp"
 #include "hcpp/rng.hpp"
@@ -162,9 +164,31 @@ namespace hype::vpn {
         // dh(static_priv, peer static)
         hcpp::x25519(dh, st.static_private, peer.public_key);
         kdf(ck, key, nullptr, 2, ck, dh, 32);
-        // timestamp (tai64n-ish; zeros acceptable for first pass, real
-        // implementation stamps utc)
+        // tai64n timestamp: 8-byte big-endian seconds (TAI = unix +
+        // 0x400000000000000A base offset) + 4-byte nanoseconds. Peers
+        // reject replays older than their last timestamp, so real
+        // timekeeping matters; RTC gives unix seconds.
         hcpp::u8 timestamp[12] = {};
+        {
+            hype::time::RtcTime now{};
+            if (hype::time::rtc_now(now)) {
+                hcpp::u64 unix = static_cast<hcpp::u64>(now.year - 1970) * 365 * 86400;
+                // leap days since 1970 (good enough for handshake freshness)
+                unix += static_cast<hcpp::u64>((now.year - 1969) / 4) * 86400;
+                static const hcpp::u8 mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+                hcpp::u8 mm = now.month > 0 && now.month <= 12 ? now.month : 1;
+                for (hcpp::u8 m = 0; m + 1 < mm; ++m) unix += static_cast<hcpp::u64>(mdays[m]) * 86400;
+                unix += static_cast<hcpp::u64>(now.day > 0 ? now.day - 1 : 0) * 86400;
+                unix += static_cast<hcpp::u64>(now.hour) * 3600 +
+                        static_cast<hcpp::u64>(now.minute) * 60 + now.second;
+                const hcpp::u64 tai = unix + 0x400000000000000Aull - 10ull;
+                // note: 0x400000000000000A is the tai64 epoch base; TAI
+                // adds the leap offset (~37s) — freshness only needs
+                // monotonic increase, so the constant suffices.
+                for (int i = 0; i < 8; ++i)
+                    timestamp[i] = static_cast<hcpp::u8>((tai >> (56 - i * 8)) & 0xFF);
+            }
+        }
         aead_encrypt(key, 0, h, 32, timestamp, 12, out + 88);
         hcpp::u8 enc_ts[28];
         copy(enc_ts, out + 88, 28);
