@@ -2,6 +2,10 @@
 
 #include "hcpp/memory.hpp"
 #include "hcpp/sha256.hpp"
+#include "hcpp/x25519.hpp"
+#include "hcpp/rng.hpp"
+#include "kernel/net/tcp.h"
+#include "kernel/net/dns.h"
 #include "kernel/serial.hpp"
 
 namespace hype::net {
@@ -101,7 +105,15 @@ namespace hype::net {
         const hcpp::size_t ver_ext = 4 + 1 + 2;
         // key_share data: list_len(2) group(2)=0x001d len(2)=32 key(32)
         const hcpp::size_t ks_ext = 4 + 2 + 2 + 2 + 32;
-        const hcpp::size_t exts = sni_ext + ver_ext + ks_ext;
+        // supported_groups data: list_len(2) group(2)=x25519 — 4+2+2
+        const hcpp::size_t grp_ext = 4 + 2 + 2;
+        // signature_algorithms data: list_len(2) + 4 pairs — 4+2+8
+        // (ed25519, ecdsa_secp256r1_sha256, rsa_pss_rsae_sha256, rsa_pkcs1_sha256)
+        const hcpp::size_t sig_ext = 4 + 2 + 8;
+        // psk_key_exchange_modes data: len(1)=1 psk_dhe_ke(1) — 4+1+1
+        const hcpp::size_t psk_ext = 4 + 1 + 1;
+        const hcpp::size_t exts = sni_ext + ver_ext + ks_ext + grp_ext +
+                                  sig_ext + psk_ext;
         const hcpp::size_t body = 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + exts;
         const hcpp::size_t total = 5 + 4 + body;
         if (cap < total) return 0;
@@ -146,6 +158,24 @@ namespace hype::net {
         *p++ = 0; *p++ = 0x1d;  // x25519
         *p++ = 0; *p++ = 32;
         copy(p, ephemeral_pub, 32); p += 32;
+        // supported_groups: x25519 only
+        *p++ = 0; *p++ = 10;
+        *p++ = 0; *p++ = 4;
+        *p++ = 0; *p++ = 2;
+        *p++ = 0; *p++ = 0x1d;
+        // signature_algorithms: ed25519(0x0807), ecdsa_p256_sha256(0x0403),
+        // rsa_pss_rsae_sha256(0x0804), rsa_pkcs1_sha256(0x0401)
+        *p++ = 0; *p++ = 13;
+        *p++ = 0; *p++ = 10;
+        *p++ = 0; *p++ = 8;
+        *p++ = 0x08; *p++ = 0x07;
+        *p++ = 0x04; *p++ = 0x03;
+        *p++ = 0x08; *p++ = 0x04;
+        *p++ = 0x04; *p++ = 0x01;
+        // psk_key_exchange_modes: psk_dhe_ke(1)
+        *p++ = 0; *p++ = 45;
+        *p++ = 0; *p++ = 2;
+        *p++ = 1; *p++ = 1;
         return total;
     }
 
@@ -271,6 +301,107 @@ namespace hype::net {
         hkdf_expand_label(out.server_hs_traffic, "iv", nullptr, 0,
                           out.server_iv, 12);
         out.valid = true;
+    }
+    namespace {
+        void memzero(void* d, hcpp::size_t n) noexcept {
+            hcpp::u8* dd = static_cast<hcpp::u8*>(d);
+            for (hcpp::size_t i = 0; i < n; ++i) dd[i] = 0;
+        }
+    }
+
+    TlsConn* tls_connect(hcpp::u32 ip, const char* server_name) noexcept {
+        static TlsConn slots[2];
+        static bool used[2] = {};
+        TlsConn* c = nullptr;
+        for (int i = 0; i < 2; ++i) {
+            if (!used[i]) { used[i] = true; c = &slots[i]; break; }
+        }
+        if (c == nullptr) return nullptr;
+        memzero(c, sizeof(*c));
+        c->state = TlsState::Idle;
+        hcpp::rng_fill(c->eph_priv, 32);
+        hcpp::rng_fill(c->random, 32);
+        // clamp per RFC 7748 — x25519() clamps internally, but the
+        // base-point multiply consumes the raw scalar here too.
+        hcpp::u8 pub[32];
+        hcpp::x25519_base(pub, c->eph_priv);
+        hcpp::u8 hello[512];
+        const hcpp::size_t n = tls13_build_client_hello(
+            server_name, pub, c->random, hello, sizeof(hello));
+        if (n == 0) { c->state = TlsState::Failed; return nullptr; }
+        c->tcp = tcp_connect(ip, 443, 4000);
+        if (c->tcp == nullptr) { c->state = TlsState::Failed; return nullptr; }
+        if (tcp_send(c->tcp, hello, n) != n) {
+            c->state = TlsState::Failed;
+            return nullptr;
+        }
+        // transcript hashes handshake messages without the 5-byte record
+        hcpp::sha256_init(c->transcript);
+        hcpp::sha256_update(c->transcript, hello + 5, n - 5);
+        c->state = TlsState::HelloSent;
+        return c;
+    }
+
+    bool tls_pump(TlsConn& c) noexcept {
+        if (c.state != TlsState::HelloSent || c.tcp == nullptr) return false;
+        hcpp::u8 buf[2048];
+        // tcp is a byte stream — accumulate until the first record is
+        // complete in the buffer (bounded by the buffer itself)
+        hcpp::size_t n = 0;
+        for (int attempt = 0; attempt < 8; ++attempt) {
+            n += tcp_recv(c.tcp, buf + n, sizeof(buf) - n, 3000);
+            if (n >= 5) {
+                const hcpp::size_t rl = (static_cast<hcpp::size_t>(buf[3]) << 8) | buf[4];
+                if (n >= 5 + rl) break;
+            }
+        }
+        if (n < 5) return false;
+        if (buf[0] != 22) return false;  // expect handshake record first
+        hcpp::u8 peer_pub[32];
+        const hcpp::size_t consumed = tls13_parse_server_hello(buf, n, peer_pub);
+        if (consumed == 0) {
+            c.state = TlsState::Failed;
+            return false;
+        }
+        // extend transcript with the server hello handshake message
+        const hcpp::size_t rec_len = (static_cast<hcpp::size_t>(buf[3]) << 8) | buf[4];
+        hcpp::sha256_update(c.transcript, buf + 5, rec_len);
+        hcpp::u8 shared[32];
+        hcpp::x25519(shared, c.eph_priv, peer_pub);
+        hcpp::u8 th[32];
+        // copy the streaming ctx before final — transcript continues
+        hcpp::Sha256 snapshot = c.transcript;
+        hcpp::sha256_final(snapshot, th);
+        tls13_derive_handshake_keys(shared, th, c.keys);
+        c.state = TlsState::HandshakeKeys;
+        return true;
+    }
+
+    void tls_close(TlsConn& c) noexcept {
+        if (c.tcp != nullptr) tcp_close(c.tcp);
+        c.tcp = nullptr;
+        c.state = TlsState::Idle;
+    }
+
+    bool tls_live_selftest() noexcept {
+        hcpp::u32 ip = 0;
+        if (!dns_resolve("example.com", &ip, 3000)) {
+            serial::write("tls live=skip\r\n");
+            return false;
+        }
+        TlsConn* c = tls_connect(ip, "example.com");
+        if (c == nullptr) {
+            serial::write("tls live=connfail\r\n");
+            return false;
+        }
+        if (tls_pump(*c) && c->keys.valid) {
+            serial::write("tls hs=keys\r\n");
+            tls_close(*c);
+            return true;
+        }
+        serial::write("tls live=hsfail\r\n");
+        tls_close(*c);
+        return false;
     }
 }
 

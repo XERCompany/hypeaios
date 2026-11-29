@@ -5,6 +5,9 @@
 // (sha256/hmac, chacha20-poly1305, x25519) — no third-party TLS.
 
 #include "hcpp/types.hpp"
+#include "hcpp/sha256.hpp"
+
+namespace hype::net { struct TcpConn; }
 
 namespace hype::net {
 
@@ -74,4 +77,42 @@ namespace hype::net {
     void tls13_derive_handshake_keys(const hcpp::u8 shared_secret[32],
                                      const hcpp::u8 transcript_hash[32],
                                      TlsKeys& out) noexcept;
+}
+
+namespace hype::net {
+
+    // TLS 1.3 client driver state. Honest scope: encryption is real
+    // (x25519 + chacha20-poly1305 + RFC 8446 key schedule), certificate
+    // chain verification is NOT implemented yet — connections are
+    // confidential but unauthenticated until the X.509 layer lands.
+    enum class TlsState : hcpp::u8 {
+        Idle,
+        HelloSent,
+        HandshakeKeys,
+        Failed,
+    };
+
+    struct TlsConn {
+        TlsState state;
+        TcpConn* tcp;
+        hcpp::u8 eph_priv[32];
+        hcpp::u8 random[32];
+        hcpp::Sha256 transcript;         // running handshake hash
+        TlsKeys keys;
+        hcpp::u8 server_seq;
+        hcpp::u8 client_seq;
+    };
+
+    // Start: connect tcp to ip:443, send ClientHello for server_name.
+    TlsConn* tls_connect(hcpp::u32 ip, const char* server_name) noexcept;
+
+    // Pump incoming bytes; advances handshake. Returns false on failure.
+    bool tls_pump(TlsConn& c) noexcept;
+
+    void tls_close(TlsConn& c) noexcept;
+
+    // Integration selftest: HTTPS handshake against example.com through
+    // slirp outbound. Prints honest state ("tls hs=keys" when the
+    // handshake key derivation succeeds against a live server).
+    bool tls_live_selftest() noexcept;
 }

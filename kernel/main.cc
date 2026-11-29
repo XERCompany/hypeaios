@@ -935,6 +935,7 @@ namespace {
             // ("tcp connect=ok", "tcp rx=N", "tcp selftest=ok").
             hype::net::tcp_selftest();
             hype::net::tls_selftest();
+            hype::net::tls_live_selftest();
         }
     }
 
