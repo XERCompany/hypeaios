@@ -1,4 +1,5 @@
 #include "kernel/oobe/oobe.h"
+#include "kernel/oobe/bg.h"
 #include "kernel/bt/bt.h"
 #include "kernel/cfg/settings.h"
 #include "kernel/font/hypetext.h"
@@ -273,41 +274,7 @@ namespace hype::oobe {
 
         // ---- cyberpunk procedural background (unchanged aesthetic) ----
         void paint_background(ui::Canvas& canvas, const ui::Rect& screen) noexcept {
-            const ui::Theme& theme = ui::theme_active();
-            canvas.fill_rect(screen, canvas.color(theme.bg));
-            const hcpp::i32 horizon = screen.h * 2 / 5;
-            const hcpp::u32 glow = canvas.color(theme.accent);
-            for (hcpp::i32 i = 0; i < 4; ++i) {
-                canvas.fill_rect_alpha(
-                    ui::Rect{0, horizon - 6 + i * 3, screen.w, 2}, glow,
-                    static_cast<hcpp::u8>(26 - i * 5));
-            }
-            const hcpp::u32 grid = canvas.color(theme.border_strong);
-            hcpp::i32 y = horizon + ((anim_tick / 2) % 24);
-            hcpp::i32 gap = 10;
-            while (y < screen.h) {
-                canvas.fill_rect_alpha(ui::Rect{0, y, screen.w, 1}, grid, 30);
-                y += gap;
-                gap += gap / 2 + 2;
-            }
-            const hcpp::i32 cx = screen.w / 2;
-            for (hcpp::i32 i = -10; i <= 10; ++i) {
-                canvas.draw_line(cx + i * 20, horizon,
-                                 cx + i * (screen.w / 8), screen.h, grid);
-            }
-            const hcpp::u32 dark = canvas.color(0x000000);
-            for (hcpp::i32 sy = 0; sy < screen.h; sy += 4)
-                canvas.fill_rect_alpha(ui::Rect{0, sy, screen.w, 1}, dark, 34);
-            for (hcpp::i32 band = 0; band < 5; ++band) {
-                const hcpp::u8 a = static_cast<hcpp::u8>(40 - band * 7);
-                const hcpp::i32 t = band * 14;
-                canvas.fill_rect_alpha(ui::Rect{0, t, screen.w, 12}, dark, a);
-                canvas.fill_rect_alpha(
-                    ui::Rect{0, screen.h - t - 12, screen.w, 12}, dark, a);
-                canvas.fill_rect_alpha(ui::Rect{t, 0, 12, screen.h}, dark, a);
-                canvas.fill_rect_alpha(
-                    ui::Rect{screen.w - t - 12, 0, 12, screen.h}, dark, a);
-            }
+            bg::paint_circuit(canvas, screen, anim_tick);
         }
 
         void draw_text(ui::Canvas& canvas, hcpp::i32 x, hcpp::i32 y,
