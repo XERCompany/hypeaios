@@ -1181,9 +1181,15 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             // Greeter/registration owns the scanout: input hooks repaint
             // on key events; once a second we repaint so the clock and
             // any toast animations stay live.
-            static hcpp::u64 greeter_tick = 0;
-            if (loop_ticks - greeter_tick >= 100) {
-                greeter_tick = loop_ticks;
+            // Repaint only when the wall-clock minute flips: a full-screen
+            // greeter repaint is expensive under emulation, and per-second
+            // repaints starve the machine (plus any screenshot caught
+            // mid-frame reads as torn bands). Key input repaints itself
+            // through the widget hooks.
+            static hcpp::u8 greeter_minute = 0xFF;
+            hype::time::RtcTime now{};
+            if (hype::time::rtc_now(now) && now.minute != greeter_minute) {
+                greeter_minute = now.minute;
                 hype::session::session_frame(framebuffer);
             }
             if (ptr_dirty) {

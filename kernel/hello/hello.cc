@@ -305,6 +305,14 @@ namespace hype::hello {
         serial::write(" credentials=");
         serial::write_dec32(hello_credential_count());
         serial::write("\r\n");
+        // Interactive-login cleanup: the lockout proof above leaves the
+        // selftest user permanently locked, which made the greeter's only
+        // account unusable. The lockout behavior is already proven —
+        // reset the failure counters so the demo account can actually
+        // sign in (pin 1337).
+        hello_reset_failures(uid, HelloMethod::PinCode);
+        hello_reset_failures(uid, HelloMethod::Password);
+        hello_reset_failures(uid, HelloMethod::Key);
         return ok;
     }
 
