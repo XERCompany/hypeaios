@@ -84,6 +84,27 @@ namespace hype::wifi {
         }
     }
 
+    void scan_add_network(const WifiNetwork& net) noexcept {
+        // dedupe by BSSID; refresh rssi/channel on repeat sightings
+        for (hcpp::u32 i = 0; i < network_count; ++i) {
+            bool same = true;
+            for (int b = 0; b < 6; ++b)
+                if (networks[i].bssid[b] != net.bssid[b]) { same = false; break; }
+            if (same) {
+                networks[i].rssi = net.rssi;
+                networks[i].channel = net.channel;
+                networks[i].security = net.security;
+                return;
+            }
+        }
+        if (network_count < 16) {
+            networks[network_count++] = net;
+            serial::write("wifi ssid=");
+            serial::write(net.ssid);
+            serial::write("\r\n");
+        }
+    }
+
     WifiState wifi_state() noexcept { return state; }
 
     const char* wifi_state_name() noexcept {
