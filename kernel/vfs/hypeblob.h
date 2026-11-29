@@ -7,7 +7,7 @@ namespace hype::vfs {
     // HYPEDATA blob lives at a fixed LBA in the hybrid disk image, right
     // after the kernel area (LBA 66 + 8192 kernel sectors). Must match
     // tools/mkimage.py DATA_LBA.
-    constexpr hcpp::u32 hypeblob_data_lba = 8258;
+    constexpr hcpp::u32 hypeblob_data_lba = 16450;
 
     struct BlobMount {
         bool ata_ok;

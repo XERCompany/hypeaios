@@ -40,7 +40,7 @@ SECTOR_SIZE = 512
 STAGE2_LBA = 34               # boot/stage1.asm STAGE2_LBA must match
 STAGE2_SECTORS = 32           # boot/stage1.asm STAGE2_SECTORS must match
 KERNEL_LBA = STAGE2_LBA + STAGE2_SECTORS          # 66 — stage2 KERNEL_LBA
-KERNEL_SECTORS = 8192                            # stage2 KERNEL_SECTORS
+KERNEL_SECTORS = 16384                            # stage2 KERNEL_SECTORS
 DATA_LBA = KERNEL_LBA + KERNEL_SECTORS           # 8258 — kernel/vfs/hypeblob.h
 DATA_SECTORS_MIN = (4 << 20) >> 9                # 4 MiB HYPEDATA window
 CRASH_SCRATCH_SECTORS = 132   # kernel/log/crashdump.cc crash_lba_sectors
@@ -161,7 +161,7 @@ def collect_payload(root: Path, build: Path):
         for path in sorted((root / sub).glob("*.md")):
             files.append((f"{path.parent.name}/{path.name}", path, None))
     files.append(("assets/cursor.png", root / "cursor.png", None))
-    files.append(("assets/Montserrat.ttf", root / "tools" / "Montserrat.ttf",
+    files.append(("assets/Montserrat.ttf", root / "tools" / "fonts" / "ttf" / "Montserrat.ttf",
                   None))
     # docs pack: generated plain-text help pages
     for path in sorted((root / "payload" / "help").glob("*.txt")):
