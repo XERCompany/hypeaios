@@ -15,6 +15,7 @@
 #include "kernel/userland/process.h"
 #include "kernel/sched/watchdog.h"
 #include "kernel/serial.hpp"
+#include "kernel/keystatedead.h"
 
 extern "C" hcpp::uintptr_t isr_stub_table[];
 
@@ -60,7 +61,9 @@ namespace hype::interrupts {
             sched::tick();
         }
         void keyboard_handler(void*, hcpp::u32) noexcept {
-            const input::DecodedKey key = input::scancode_decode(hype_port_in8(0x60));
+            const hcpp::u8 irq_scancode = hype_port_in8(0x60);
+            keystatedead::note_key(irq_scancode);
+            const input::DecodedKey key = input::scancode_decode(irq_scancode);
             if (key.valid)
                 input::emit_key_event(key.key_code, key.pressed ? input::KeyState::Pressed : input::KeyState::Released,
                                       ticks);

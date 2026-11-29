@@ -2,8 +2,17 @@
 
 #include "hcpp/graphics/text.hpp"
 #include "kernel/arch/x86/cpu.h"
+#include "kernel/cdeadstate.h"
+#include "kernel/cscreen.h"
+#include "kernel/cscreenutil.h"
+#include "kernel/globalmessage-crash.h"
+#include "kernel/globalmessage-crash.resolve.h"
+#include "kernel/hexcodereport.h"
+#include "kernel/keystatedead.h"
 #include "kernel/log/crashdump.h"
+#include "kernel/out-dump-report.h"
 #include "kernel/serial.hpp"
+#include "kernel/textprinter-screenreport.h"
 
 namespace hype {
     namespace {
@@ -66,24 +75,109 @@ namespace hype {
             }
         }
 
-        void panic_screen(hcpp::StringView line_a, hcpp::StringView line_b) noexcept {
+        // Beautiful death screen: gradient field, banner, resolution
+        // line, register panel and a hex window around the death rip.
+        // Composed entirely from the kernel/cscreen module suite.
+        void panic_screen(hcpp::StringView line_a, hcpp::StringView line_b,
+                          bool has_frame) noexcept {
             if (!panic_fb.valid()) {
                 return;
             }
-            const hcpp::u32 background = panic_fb.encode_rgb(12, 20, 140);
-            const hcpp::u32 title = panic_fb.encode_rgb(240, 244, 255);
-            const hcpp::u32 accent = panic_fb.encode_rgb(140, 200, 255);
-            panic_fb.clear(background);
-            hcpp::u32 y = 48;
-            hcpp::graphics::draw_text(panic_fb, 48, y, "HYPEAI OS", title, 4);
-            y += 64;
-            hcpp::graphics::draw_text(panic_fb, 48, y, "KERNEL PANIC", accent, 3);
-            y += 48;
-            hcpp::graphics::draw_text(panic_fb, 48, y, line_a, title, 1);
-            y += 20;
-            hcpp::graphics::draw_text(panic_fb, 48, y, line_b, title, 1);
-            y += 40;
-            hcpp::graphics::draw_text(panic_fb, 48, y, "SYSTEM HALTED - SEE SERIAL LOG", accent, 1);
+            cscreen::paint_background(panic_fb);
+            const cscreen::Palette pal = cscreen::palette(panic_fb);
+
+            textprinter::ScreenPrinter printer{};
+            textprinter::begin(printer, panic_fb, 48, 40, pal.title, 3);
+            hcpp::graphics::draw_text(panic_fb, 48, 40, "HYPEAI OS",
+                                      pal.title, 3);
+            cscreen::paint_separator(panic_fb, 96);
+
+            const globalmessage_crash::CrashBanner banner =
+                globalmessage_crash::compose(
+                    line_a.empty() ? nullptr : line_a.data(),
+                    line_b.empty() ? nullptr : line_b.data());
+            hcpp::graphics::draw_text(panic_fb, 48, 116, banner.title,
+                                      pal.accent, 2);
+            hcpp::graphics::draw_text(panic_fb, 48, 142, banner.subtitle,
+                                      pal.title, 1);
+            hcpp::graphics::draw_text(panic_fb, 48, 158, banner.advice,
+                                      pal.dim, 1);
+
+            hcpp::u32 y = 186;
+            if (has_frame) {
+                const cdeadstate::DeadState& st = cdeadstate::state();
+                char desc[96];
+                globalmessage_crash_resolve::describe(st.vector, st.error,
+                                                      desc, sizeof(desc));
+                textprinter::begin(printer, panic_fb, 48, y, pal.accent, 1);
+                textprinter::line(printer, desc);
+                y = printer.y + 10;
+
+                // Register panel, 4 columns x 4 rows of name=value.
+                cscreen::paint_frame(panic_fb, 40, y - 6,
+                                     panic_fb.width() - 80, 96, pal.panel);
+                static const char* const names[] = {
+                    "rip", "rsp", "rax", "rbx", "rcx", "rdx", "rsi", "rdi",
+                    "rbp", "r8", "r9", "r10", "r12", "r13", "r14", "r15"};
+                const hcpp::u64 values[] = {
+                    st.rip, st.rsp, st.rax, st.rbx, st.rcx, st.rdx, st.rsi,
+                    st.rdi, st.rbp, st.r8, st.r9, st.r10, st.r12, st.r13,
+                    st.r14, st.r15};
+                const hcpp::u32 col_w = (panic_fb.width() - 100) / 4;
+                for (hcpp::u32 i = 0; i < 16; ++i) {
+                    const hcpp::u32 cx = 52 + (i % 4) * col_w;
+                    const hcpp::u32 cy = y + 4 + (i / 4) * 20;
+                    hcpp::graphics::draw_text(panic_fb, cx, cy, names[i],
+                                              pal.dim, 1);
+                    char buf[17];
+                    cscreenutil::hex64(values[i], buf, sizeof(buf));
+                    hcpp::graphics::draw_text(panic_fb, cx + 30, cy, buf,
+                                              pal.title, 1);
+                }
+                y += 104;
+
+                // Hex window around rip: 64 bytes.
+                hcpp::graphics::draw_text(panic_fb, 48, y, "memory at rip",
+                                          pal.accent, 1);
+                y += 14;
+                static char hexbuf[1500];
+                hexbuf[0] = '\0';
+                hexcodereport::format_window(hexbuf, sizeof(hexbuf) - 1,
+                                             st.rip, 64);
+                textprinter::begin(printer, panic_fb, 48, y, pal.title, 1);
+                textprinter::line(printer, hexbuf);
+                y = printer.y + 6;
+
+                hcpp::u8 keys[keystatedead::key_trail_cap];
+                const hcpp::u32 nk = keystatedead::trail(keys, sizeof(keys));
+                if (nk != 0) {
+                    char keyline[64];
+                    keyline[0] = '\0';
+                    cscreenutil::copy(keyline, sizeof(keyline), "keys: ");
+                    hcpp::size_t kn = cscreenutil::len(keyline);
+                    for (hcpp::u32 i = 0; i < nk; ++i) {
+                        char kb[8];
+                        cscreenutil::hex64(keys[i], kb, sizeof(kb), 2);
+                        cscreenutil::copy(keyline + kn, sizeof(keyline) - kn, kb);
+                        kn = cscreenutil::len(keyline);
+                        if (kn + 1 < sizeof(keyline)) {
+                            keyline[kn++] = ' ';
+                            keyline[kn] = '\0';
+                        }
+                    }
+                    hcpp::graphics::draw_text(panic_fb, 48, y, keyline,
+                                              pal.dim, 1);
+                    y += 14;
+                }
+            } else {
+                textprinter::begin(printer, panic_fb, 48, y, pal.title, 1);
+                textprinter::line(printer, banner.subtitle);
+                y = printer.y + 8;
+            }
+
+            hcpp::graphics::draw_text(
+                panic_fb, 48, panic_fb.height() - 32,
+                "SYSTEM HALTED - SEE SERIAL LOG", pal.accent, 1);
         }
 
         void dump_registers(const InterruptRegisters& regs) noexcept {
@@ -158,10 +252,12 @@ namespace hype {
         serial::write("\r\n*** KERNEL PANIC ***\r\nreason=");
         serial::write(reason);
         serial::write("\r\nsystem halted\r\n");
+        cdeadstate::capture_plain();
+        outdump::report_plain();
         // Persist the klog ring (U:/crash.log or the scratch LBA) before
         // the halt loop — issue #119. Bounded; cannot hang the path.
         crashdump_write("KERNEL PANIC", nullptr);
-        panic_screen("KERNEL PANIC", reason);
+        panic_screen("KERNEL PANIC", reason, false);
         halt_loop();
     }
 
@@ -178,13 +274,14 @@ namespace hype {
         serial::write("\r\n");
         write_field("error", regs.error);
         serial::write("\r\n");
-        dump_registers(regs);
+        cdeadstate::capture(regs);
+        outdump::report_exception();
         serial::write("system halted\r\n");
         // Persist the klog ring + panic frame (issue #119): the serial
         // lines above already sit in the ring via the serial tap; this
         // writes the file/LBA copy before halting.
         crashdump_write("KERNEL PANIC", &regs);
-        panic_screen("KERNEL PANIC", exception_name(regs.vector));
+        panic_screen("KERNEL PANIC", exception_name(regs.vector), true);
         halt_loop();
     }
 
