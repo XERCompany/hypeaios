@@ -226,8 +226,12 @@ namespace hype::ui::flowlogin {
         gfx::gfx_gradient_radial(
             canvas, screen, rui_lift(theme.bg, 1),
             rui_shade(theme.bg, 8));
+        // Greeter readability (redesign wave 1): the previous veil dimmed
+        // the whole screen to near-uniform black and the #141418 card
+        // vanished into it. Keep the dim subtle and give the card a
+        // lifted backing + hairline so the sign-in surface reads clearly.
         canvas.fill_rect_alpha(screen, canvas.color(theme.scrim),
-                               static_cast<hcpp::u8>(theme.scrim_alpha / 3));
+                               static_cast<hcpp::u8>(theme.scrim_alpha / 6));
 
         // Clock + date header: large TTF time centered in the upper
         // third, Windows-11-style, with the date underneath and the
@@ -286,6 +290,14 @@ namespace hype::ui::flowlogin {
         }
 
         const Rect window_rect = centered_window(screen, 440, 300);
+        // Card backing: elevated surface + hairline border + soft shadow,
+        // painted beneath the widget tree so controls sit on a clearly
+        // separated surface regardless of their own backgrounds.
+        hui::draw_shadow(canvas, window_rect, 12, hui::HuiShadowLevel::Lg);
+        canvas.fill_rounded_rect(window_rect, 12,
+                            canvas.color(rui_lift(theme.card, 4)));
+        canvas.stroke_rounded_rect(window_rect, 12,
+                              canvas.color(theme.border_strong));
         tree.layout_root(window_rect);
         tree.paint_tree(canvas);
 
