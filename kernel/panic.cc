@@ -3,6 +3,8 @@
 #include "hcpp/graphics/text.hpp"
 #include "kernel/arch/x86/cpu.h"
 #include "kernel/cdeadstate.h"
+#include "kernel/font/hypefont.h"
+#include "kernel/font/hypetext.h"
 #include "kernel/cscreen.h"
 #include "kernel/cscreenutil.h"
 #include "kernel/globalmessage-crash.h"
@@ -78,6 +80,9 @@ namespace hype {
         // Beautiful death screen: gradient field, banner, resolution
         // line, register panel and a hex window around the death rip.
         // Composed entirely from the kernel/cscreen module suite.
+        // Death screen: black field, everything centered with generous
+        // padding, rendered in the proportional TTF face when the font
+        // system is live (bitmap fallback otherwise).
         void panic_screen(hcpp::StringView line_a, hcpp::StringView line_b,
                           bool has_frame) noexcept {
             if (!panic_fb.valid()) {
@@ -85,39 +90,61 @@ namespace hype {
             }
             cscreen::paint_background(panic_fb);
             const cscreen::Palette pal = cscreen::palette(panic_fb);
+            const hcpp::u32 sw = panic_fb.width();
+            const hcpp::u32 sh = panic_fb.height();
+            const bool ttf = hype::font::hypefont_ready();
 
-            textprinter::ScreenPrinter printer{};
-            textprinter::begin(printer, panic_fb, 48, 40, pal.title, 3);
-            hcpp::graphics::draw_text(panic_fb, 48, 40, "HYPEAI OS",
-                                      pal.title, 3);
-            cscreen::paint_separator(panic_fb, 96);
+            const auto center_text = [&](hcpp::i32 y, const char* text,
+                                         hcpp::u32 color, hcpp::u32 px) -> hcpp::i32 {
+                hcpp::i32 w = 0;
+                if (ttf) {
+                    w = hype::font::text_measure(text, px);
+                    hype::font::text_draw(panic_fb,
+                        static_cast<hcpp::i32>(sw) / 2 - w / 2, y, text, color, px);
+                    return y + hype::font::text_line_height(px);
+                }
+                hcpp::u32 len = 0;
+                while (text[len] != '\0') ++len;
+                const hcpp::u32 scale = px > 20 ? 3 : (px > 12 ? 2 : 1);
+                w = static_cast<hcpp::i32>(len * 8 * scale);
+                hcpp::graphics::draw_text(panic_fb,
+                    static_cast<hcpp::i32>(sw) / 2 - w / 2, y, text, color, scale);
+                return y + static_cast<hcpp::i32>(8 * scale + 6);
+            };
+
+            hcpp::i32 y = static_cast<hcpp::i32>(sh / 6);
+            y = center_text(y, "HYPEAI OS", pal.title, 34) + 6;
+
+            // Centered separator.
+            const hcpp::u32 sep_w = sw / 2;
+            panic_fb.fill_rect((sw - sep_w) / 2, static_cast<hcpp::u32>(y),
+                               sep_w, 1, pal.panel);
+            y += 22;
 
             const globalmessage_crash::CrashBanner banner =
                 globalmessage_crash::compose(
                     line_a.empty() ? nullptr : line_a.data(),
                     line_b.empty() ? nullptr : line_b.data());
-            hcpp::graphics::draw_text(panic_fb, 48, 116, banner.title,
-                                      pal.accent, 2);
-            hcpp::graphics::draw_text(panic_fb, 48, 148, banner.subtitle,
-                                      pal.title, 1);
-            hcpp::graphics::draw_text(panic_fb, 48, 166, banner.advice,
-                                      pal.dim, 1);
+            y = center_text(y, banner.title, pal.accent, 24) + 4;
+            y = center_text(y, banner.subtitle, pal.title, 15) + 2;
+            y = center_text(y, banner.advice, pal.dim, 13) + 18;
 
-            hcpp::u32 y = 186;
             if (has_frame) {
                 const cdeadstate::DeadState& st = cdeadstate::state();
                 char desc[96];
                 globalmessage_crash_resolve::describe(st.vector, st.error,
                                                       desc, sizeof(desc));
-                textprinter::begin(printer, panic_fb, 48, y, pal.accent, 1);
-                textprinter::line(printer, desc);
-                y = printer.y + 10;
+                y = center_text(y, desc, pal.accent, 14) + 10;
 
-                // Register panel, 4 columns x 4 rows of name=value.
-                hcpp::u32 content_w = panic_fb.width() - 100;
-                if (content_w > 1024) content_w = 1024;
-                cscreen::paint_frame(panic_fb, 40, y - 6,
-                                     content_w + 16, 96, pal.panel);
+                // Centered register panel with padding, 4 x 4 cells.
+                hcpp::u32 panel_w = sw - 160;
+                if (panel_w > 860) panel_w = 860;
+                if (panel_w < 480) panel_w = sw > 560 ? sw - 80 : sw - 40;
+                const hcpp::u32 px0 = (sw - panel_w) / 2;
+                const hcpp::u32 panel_h = ttf ? 128 : 96;
+                cscreen::paint_frame(panic_fb, px0, static_cast<hcpp::u32>(y),
+                                     panel_w, panel_h, pal.panel);
+
                 static const char* const names[] = {
                     "rip", "rsp", "rax", "rbx", "rcx", "rdx", "rsi", "rdi",
                     "rbp", "r8", "r9", "r10", "r12", "r13", "r14", "r15"};
@@ -125,31 +152,54 @@ namespace hype {
                     st.rip, st.rsp, st.rax, st.rbx, st.rcx, st.rdx, st.rsi,
                     st.rdi, st.rbp, st.r8, st.r9, st.r10, st.r12, st.r13,
                     st.r14, st.r15};
-                const hcpp::u32 col_w = content_w / 4;
+                const hcpp::u32 col_w = panel_w / 4;
+                const hcpp::u32 row_h = (panel_h - 16) / 4;
+                hcpp::u32 mono = hype::font::font_max_faces;
+                if (ttf) {
+                    mono = hype::font::hypefont_face_named("DejaVuSansMono");
+                }
                 for (hcpp::u32 i = 0; i < 16; ++i) {
-                    const hcpp::u32 cx = 52 + (i % 4) * col_w;
-                    const hcpp::u32 cy = y + 4 + (i / 4) * 20;
-                    hcpp::graphics::draw_text(panic_fb, cx, cy, names[i],
-                                              pal.dim, 1);
+                    const hcpp::u32 cx = px0 + 14 + (i % 4) * col_w;
+                    const hcpp::u32 cy = static_cast<hcpp::u32>(y) + 8 + (i / 4) * row_h;
                     char buf[17];
                     cscreenutil::hex64(values[i], buf, sizeof(buf));
-                    hcpp::graphics::draw_text(panic_fb, cx + 30, cy, buf,
-                                              pal.title, 1);
+                    if (ttf) {
+                        if (mono < hype::font::font_max_faces) {
+                            hype::font::hypefont_select(mono);
+                        }
+                        hype::font::text_draw(panic_fb, cx, cy, names[i], pal.dim, 11);
+                        hype::font::text_draw(panic_fb, cx + 34, cy, buf, pal.title, 11);
+                    } else {
+                        hcpp::graphics::draw_text(panic_fb, cx, cy, names[i], pal.dim, 1);
+                        hcpp::graphics::draw_text(panic_fb, cx + 30, cy, buf, pal.title, 1);
+                    }
                 }
-                y += 104;
+                y += static_cast<hcpp::i32>(panel_h) + 22;
 
-                // Hex window around rip: 64 bytes.
-                hcpp::graphics::draw_text(panic_fb, 48, y, "memory at rip",
-                                          pal.accent, 1);
-                y += 18;
+                y = center_text(y, "memory at rip", pal.dim, 12) + 8;
                 static char hexbuf[1500];
                 hexbuf[0] = '\0';
                 hexcodereport::format_window(hexbuf, sizeof(hexbuf) - 1,
                                              st.rip, 64);
-                textprinter::begin(printer, panic_fb, 48, y, pal.title, 1);
-                printer.line_pitch = 13;
-                textprinter::line(printer, hexbuf);
-                y = printer.y + 6;
+                // Hex rows are monospace-dependent: bitmap printer centered
+                // per line, or the mono TTF face when live.
+                if (mono < hype::font::font_max_faces) {
+                    hype::font::hypefont_select(mono);
+                }
+                hcpp::u32 rowstart = 0;
+                for (hcpp::u32 i = 0; i <= sizeof(hexbuf) - 1; ++i) {
+                    if (hexbuf[i] == '\n' || hexbuf[i] == '\0') {
+                        char rowbuf[96];
+                        hcpp::u32 rl = i - rowstart;
+                        if (rl >= sizeof(rowbuf)) rl = sizeof(rowbuf) - 1;
+                        for (hcpp::u32 c = 0; c < rl; ++c) rowbuf[c] = hexbuf[rowstart + c];
+                        rowbuf[rl] = '\0';
+                        y = center_text(y, rowbuf, pal.title, ttf ? 11 : 12);
+                        rowstart = i + 1;
+                        if (hexbuf[i] == '\0') break;
+                    }
+                }
+                y += 14;
 
                 hcpp::u8 keys[keystatedead::key_trail_cap];
                 const hcpp::u32 nk = keystatedead::trail(keys, sizeof(keys));
@@ -168,20 +218,15 @@ namespace hype {
                             keyline[kn] = '\0';
                         }
                     }
-                    hcpp::graphics::draw_text(panic_fb, 48, y, keyline,
-                                              pal.dim, 1);
-                    y += 14;
+                    y = center_text(y, keyline, pal.dim, 12);
                 }
             } else {
-                textprinter::begin(printer, panic_fb, 48, y, pal.dim, 1);
-                textprinter::line(printer,
-                    "no exception frame - panic was raised directly");
-                y = printer.y + 8;
+                y = center_text(y,
+                    "no exception frame - panic was raised directly", pal.dim, 13);
             }
 
-            hcpp::graphics::draw_text(
-                panic_fb, 48, panic_fb.height() - 32,
-                "SYSTEM HALTED - SEE SERIAL LOG", pal.accent, 1);
+            center_text(static_cast<hcpp::i32>(sh) - 48,
+                        "SYSTEM HALTED - SEE SERIAL LOG", pal.accent, 13);
         }
 
         void dump_registers(const InterruptRegisters& regs) noexcept {

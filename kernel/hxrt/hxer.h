@@ -9,6 +9,11 @@ namespace hype::hxrt {
 
     enum class HxerKind : hcpp::u8 { User = 0, System = 1 };
 
+    // HxerHeader flags bits.
+    // hide_system_application: system service without its own widget
+    // rendering — hidden from desktop icons, menus and user launching.
+    constexpr hcpp::u8 hxer_flag_hide_system = 0x01;
+
     struct HxerHeader {
         hcpp::u32 magic;
         hcpp::u16 ver;

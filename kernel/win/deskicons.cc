@@ -537,6 +537,9 @@ namespace hype::win {
             order[j] = key;
         }
         for (hcpp::u32 i = 0; i < order_count && icon_count < icon_max; ++i) {
+            if ((list[order[i]]->flags & hype::hxrt::hxer_flag_hide_system) != 0) {
+                continue;
+            }
             name_copy(icons[icon_count].name, list[order[i]]->name);
             icons[icon_count].kind = IconApp;
             ++icon_count;

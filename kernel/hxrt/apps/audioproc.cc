@@ -490,7 +490,7 @@ namespace hype::hxrt {
 
     const HxerHeader* audioprovider_app() noexcept {
         static const HxerHeader desc = {
-            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), 0,
+            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), hxer_flag_hide_system,
             "AudioProvider", "HYPEOS://S/apps/AudioProvider.hxersys",
             provider_entry, nop_close, nullptr};
         return &desc;
@@ -498,7 +498,7 @@ namespace hype::hxrt {
 
     const HxerHeader* audiodevice_app() noexcept {
         static const HxerHeader desc = {
-            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), 0,
+            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), hxer_flag_hide_system,
             "AudioDevice", "HYPEOS://S/apps/AudioDevice.hxersys",
             device_entry, nop_close, nullptr};
         return &desc;
@@ -514,7 +514,7 @@ namespace hype::hxrt {
 
     const HxerHeader* system_app() noexcept {
         static const HxerHeader desc = {
-            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), 0,
+            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), hxer_flag_hide_system,
             "System", "HYPEOS://S/apps/System.hxersys",
             system_entry, nop_close, nullptr};
         return &desc;

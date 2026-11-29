@@ -1226,6 +1226,13 @@ namespace hype::win {
                 return slots[i].id;
             }
         }
+        // System services flagged hide_system_application have no widget
+        // surface — users cannot launch them as windows.
+        const hxrt::HxerHeader* hdr = hxrt::hxrt_find(app_name);
+        if (hdr != nullptr &&
+            (hdr->flags & hxrt::hxer_flag_hide_system) != 0) {
+            return 0;
+        }
         hcpp::u32 slot = wm_max_windows;
         for (hcpp::u32 i = 0; i < wm_max_windows; ++i) {
             if (slots[i].id == 0) {

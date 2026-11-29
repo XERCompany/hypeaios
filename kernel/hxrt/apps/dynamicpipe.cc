@@ -190,7 +190,7 @@ namespace hype::hxrt {
 
     const HxerHeader* dynamicpipe_app() noexcept {
         static const HxerHeader desc = {
-            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), 0,
+            hxer_magic, 1, static_cast<hcpp::u8>(HxerKind::System), hxer_flag_hide_system,
             "HypeAIDynamicPipe", "HYPEOS://S/apps/HypeAIDynamicPipe.hxersys",
             [](AppCtx&) noexcept {}, [](AppCtx&) noexcept {}, nullptr};
         return &desc;
