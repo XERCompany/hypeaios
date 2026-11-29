@@ -12,6 +12,9 @@ namespace hype::hxrt {
     const HxerHeader* gdxfdemo_app() noexcept;
     const HxerHeader* hxshell_app() noexcept;
     const HxerHeader* hxfiles_app() noexcept;
+    const HxerHeader* hxedit_app() noexcept;
+    void hxedit_register_xau() noexcept;
+    void hxedit_open_file(const char* path) noexcept;
     void hxrt_register_builtins() noexcept;
     // Registers the "HxAbout" XAU window class (kernel/win/xau.cc), so
     // HxAbout windows render/input through a WndProc.

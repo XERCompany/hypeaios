@@ -149,9 +149,17 @@ namespace hype::win {
             serial::write_line(icons[index].name);
             if (icons[index].kind == IconApp) {
                 desk_open_app(icons[index].name);
+            } else {
+                // File association: extension -> application. Text goes
+                // to HxEdit; audio files go to AudioPlayer; .hxer files
+                // (when shipped on disk) launch directly.
+                char full[128];
+                hype::hxrt::assoc_path(full, sizeof(full), user_root,
+                                       icons[index].name);
+                if (!hype::hxrt::assoc_launch(full, icons[index].name)) {
+                    serial::write_line("assoc=none");
+                }
             }
-            // Files only print the marker for now; there is no file
-            // association table yet.
         }
 
         // "Change Wallpaper": cycle the wallpaper engine's pack — the

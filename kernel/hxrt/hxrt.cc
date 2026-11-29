@@ -2,6 +2,8 @@
 
 #include "kernel/hxrt/apps/builtins.h"
 #include "kernel/serial.hpp"
+#include "kernel/win/winman.h"
+#include "kernel/ui/hyperui.h"
 
 namespace hype::hxrt {
 
@@ -129,6 +131,75 @@ namespace hype::hxrt {
         const bool ok = hxrt_selftest();
         serial::write("hxrt selftest=");
         serial::write_line(ok ? "ok" : "fail");
+    }
+
+}
+
+namespace hype::hxrt {
+
+    namespace {
+
+        bool ext_is(const char* name, const char* ext) noexcept {
+            hcpp::u32 nl = 0;
+            while (name[nl] != '\0') ++nl;
+            hcpp::u32 el = 0;
+            while (ext[el] != '\0') ++el;
+            if (nl <= el) return false;
+            const char* tail = name + nl - el;
+            for (hcpp::u32 i = 0; i < el; ++i) {
+                char a = tail[i];
+                char b = ext[i];
+                if (a >= 'A' && a <= 'Z') a = static_cast<char>(a + 32);
+                if (b >= 'A' && b <= 'Z') b = static_cast<char>(b + 32);
+                if (a != b) return false;
+            }
+            return tail[-1] == '.' || tail[0] == '.';
+        }
+
+    }
+
+    void assoc_path(char* out, hcpp::u32 cap, const char* dir,
+                    const char* name) noexcept {
+        hcpp::u32 n = 0;
+        for (hcpp::u32 i = 0; dir[i] != '\0' && n + 1 < cap; ++i) out[n++] = dir[i];
+        if (n + 1 < cap && (n == 0 || out[n - 1] != '/')) out[n++] = '/';
+        for (hcpp::u32 i = 0; name[i] != '\0' && n + 1 < cap; ++i) out[n++] = name[i];
+        out[n] = '\0';
+    }
+
+    bool assoc_launch(const char* full_path, const char* name) noexcept {
+        // Extension-based file association. The opener app receives the
+        // path through its pending-open hook before wm_open runs.
+        if (ext_is(name, "hxer")) {
+            // Strip the extension and launch the app by its registry name.
+            char appname[64];
+            hcpp::u32 n = 0;
+            while (name[n] != '\0' && name[n] != '.' && n + 1 < sizeof(appname)) {
+                appname[n] = name[n];
+                ++n;
+            }
+            appname[n] = '\0';
+            if (hxrt_find(appname) != nullptr) {
+                win::wm_open(appname, ui::Rect{});
+                return true;
+            }
+            return false;
+        }
+        if (ext_is(name, "mp3") || ext_is(name, "wav") ||
+            ext_is(name, "flac") || ext_is(name, "ogg")) {
+            win::wm_open("AudioPlayer", ui::Rect{});
+            return true;
+        }
+        if (ext_is(name, "png") || ext_is(name, "jpg") ||
+            ext_is(name, "bmp") || ext_is(name, "qoi")) {
+            // No image viewer yet — report unhandled rather than dumping
+            // binary into the editor.
+            return false;
+        }
+        // Text and everything unknown: the editor is the safe default.
+        hxedit_open_file(full_path);
+        win::wm_open("HxEdit", ui::Rect{});
+        return true;
     }
 
 }

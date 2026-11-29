@@ -29,6 +29,8 @@ namespace hype::hxrt {
         serial::write_line(hxrt_register(hxfiles_app()) ? "HxFiles"
                                                       : "fail");
         hxfiles_register_xau();
+        hxrt_register(hxedit_app());
+        hxedit_register_xau();
         hxrt_register(dynamicpipe_app());
         hxrt_register(audioplayer_app());
         hxrt_register(audioprovider_app());
