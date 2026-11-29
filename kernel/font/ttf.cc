@@ -44,7 +44,7 @@ namespace hype::font::ttf {
             hcpp::i16 loca_long = 0;
         };
 
-        constexpr hcpp::u32 max_faces = 9;
+        constexpr hcpp::u32 max_faces = 12;
         Face faces[max_faces];
         hcpp::u32 active_face = 0;
         Face& face_active() noexcept { return faces[active_face]; }

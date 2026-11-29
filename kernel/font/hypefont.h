@@ -17,24 +17,20 @@ namespace hype::font {
         bool valid() const noexcept;
     };
 
-    enum FontFaceId : hcpp::u32 {
-        FontSans = 0,       // Montserrat — UI default
-        FontDejaVuSans = 1,
-        FontMono = 2,       // DejaVu Sans Mono — consoles/terminals
-        FontSerif = 3,
-        FontRoboto = 4,
-        FontOpenSans = 5,
-        FontLato = 6,
-        FontRobotoMono = 7,
-        FontInter = 8,
-        FontFaceCount = 9,
-    };
+    // Faces are discovered from tools/fonts/ttf at build time — no fixed
+    // enum: look faces up by file-stem name ("Roboto", "DejaVuSansMono").
+    constexpr hcpp::u32 font_max_faces = 12;
 
     bool font_init() noexcept;
     bool hypefont_load(const hcpp::u8* data, hcpp::size_t size) noexcept;
     bool hypefont_ready() noexcept;
     bool hypefont_select(hcpp::u32 face) noexcept;
     hcpp::u32 hypefont_active() noexcept;
+    // Index of the embedded face whose file stem matches `name` exactly,
+    // or font_max_faces when absent.
+    hcpp::u32 hypefont_face_named(const char* name) noexcept;
+    hcpp::u32 hypefont_face_count() noexcept;
+    const char* hypefont_face_name(hcpp::u32 face) noexcept;
     FontGlyphMetric font_glyph(hcpp::u32 codepoint) noexcept;
     hcpp::u32 font_glyph_count() noexcept;
     hcpp::u32 font_em_px() noexcept;

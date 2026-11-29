@@ -1,5 +1,7 @@
 #include "kernel/font/hypefont.h"
 
+#include "kernel/font/ttf_data.h"
+
 #include "hcpp/memory.hpp"
 #include "hcpp/utf8.hpp"
 #include "kernel/codecapps/image/inflate.h"
@@ -8,83 +10,25 @@
 
 namespace hype::font {
 
-    // Symbol references into the generated ttf_data.cc — declared at
-    // namespace scope so the linkage matches the generated file exactly.
-    extern const hcpp::u8 montserrat_zlib[];
-    extern const hcpp::u32 montserrat_zlib_size;
-    extern const hcpp::u32 montserrat_size;
-    extern const hcpp::u8 dejavu_sans_zlib[];
-    extern const hcpp::u32 dejavu_sans_zlib_size;
-    extern const hcpp::u32 dejavu_sans_size;
-    extern const hcpp::u8 dejavu_sans_mono_zlib[];
-    extern const hcpp::u32 dejavu_sans_mono_zlib_size;
-    extern const hcpp::u32 dejavu_sans_mono_size;
-    extern const hcpp::u8 dejavu_serif_zlib[];
-    extern const hcpp::u32 dejavu_serif_zlib_size;
-    extern const hcpp::u32 dejavu_serif_size;
-    extern const hcpp::u8 roboto_zlib[];
-    extern const hcpp::u32 roboto_zlib_size;
-    extern const hcpp::u32 roboto_size;
-    extern const hcpp::u8 open_sans_zlib[];
-    extern const hcpp::u32 open_sans_zlib_size;
-    extern const hcpp::u32 open_sans_size;
-    extern const hcpp::u8 lato_zlib[];
-    extern const hcpp::u32 lato_zlib_size;
-    extern const hcpp::u32 lato_size;
-    extern const hcpp::u8 roboto_mono_zlib[];
-    extern const hcpp::u32 roboto_mono_zlib_size;
-    extern const hcpp::u32 roboto_mono_size;
-    extern const hcpp::u8 inter_zlib[];
-    extern const hcpp::u32 inter_zlib_size;
-    extern const hcpp::u32 inter_size;
-
     namespace {
 
         constexpr hcpp::size_t ttf_buffer_cap = 1024 * 1024;
-        hcpp::u8 ttf_buffer[FontFaceCount][ttf_buffer_cap];
-        bool loaded_face[FontFaceCount] = {};
-        hcpp::u32 active = FontSans;
+        hcpp::u8 ttf_buffer[font_max_faces][ttf_buffer_cap];
+        bool loaded_face[font_max_faces] = {};
+        hcpp::u32 active = 0;
         bool loaded = false;
 
-        struct EmbeddedFont {
-            const hcpp::u8* zlib;
-            hcpp::u32 zlib_size;
-            hcpp::u32 raw_size;
-        };
-        EmbeddedFont embedded_at(hcpp::u32 face) noexcept {
-            switch (face) {
-                case FontDejaVuSans:
-                    return {dejavu_sans_zlib, dejavu_sans_zlib_size,
-                            dejavu_sans_size};
-                case FontMono:
-                    return {dejavu_sans_mono_zlib, dejavu_sans_mono_zlib_size,
-                            dejavu_sans_mono_size};
-                case FontSerif:
-                    return {dejavu_serif_zlib, dejavu_serif_zlib_size,
-                            dejavu_serif_size};
-                case FontRoboto:
-                    return {roboto_zlib, roboto_zlib_size, roboto_size};
-                case FontOpenSans:
-                    return {open_sans_zlib, open_sans_zlib_size,
-                            open_sans_size};
-                case FontLato:
-                    return {lato_zlib, lato_zlib_size, lato_size};
-                case FontRobotoMono:
-                    return {roboto_mono_zlib, roboto_mono_zlib_size,
-                            roboto_mono_size};
-                case FontInter:
-                    return {inter_zlib, inter_zlib_size, inter_size};
-                default:
-                    return {montserrat_zlib, montserrat_zlib_size,
-                            montserrat_size};
-            }
-        }
-
         bool load_face(hcpp::u32 face) noexcept {
-            if (face >= FontFaceCount || loaded_face[face]) {
-                return face < FontFaceCount && loaded_face[face];
+            if (face >= font_max_faces || face >= ttf_faces_count) {
+                return false;
             }
-            const EmbeddedFont em = embedded_at(face);
+            if (loaded_face[face]) {
+                return true;
+            }
+            const EmbeddedTtfFace& em = ttf_faces[face];
+            if (em.raw_size > ttf_buffer_cap) {
+                return false;
+            }
             hcpp::size_t produced = 0;
             if (!codec::image::inflate_zlib(em.zlib, em.zlib_size,
                                             ttf_buffer[face],
@@ -102,30 +46,27 @@ namespace hype::font {
     bool FontGlyphMetric::valid() const noexcept { return glyph_index != 0; }
 
     bool hypefont_load(const hcpp::u8* data, hcpp::size_t size) noexcept {
-        loaded = ttf::parse_face(FontSans, data, size);
-        loaded_face[FontSans] = loaded;
+        loaded = ttf::parse_face(0, data, size);
+        loaded_face[0] = loaded;
         rast::reset();
         return loaded;
     }
 
     bool font_init() noexcept {
-        // Every embedded face inflates into its own static buffer and
-        // parses into its own ttf:: face slot; failure of a non-default
-        // face does not block the UI font.
-        loaded = load_face(FontSans);
-        load_face(FontDejaVuSans);
-        load_face(FontMono);
-        load_face(FontSerif);
-        load_face(FontRoboto);
-        load_face(FontOpenSans);
-        load_face(FontLato);
-        load_face(FontRobotoMono);
-        load_face(FontInter);
+        // Every face discovered in tools/fonts/ttf inflates into its own
+        // static buffer and parses into its own ttf:: slot; a failing
+        // non-default face never blocks the UI font (face 0).
+        loaded = load_face(0);
+        for (hcpp::u32 i = 1; i < ttf_faces_count && i < font_max_faces;
+             ++i) {
+            load_face(i);
+        }
         return loaded;
     }
 
     bool hypefont_select(hcpp::u32 face) noexcept {
-        if (face >= FontFaceCount || !loaded_face[face]) {
+        if (face >= font_max_faces || face >= ttf_faces_count ||
+            !loaded_face[face]) {
             return false;
         }
         if (!ttf::select_face(face)) {
@@ -137,6 +78,36 @@ namespace hype::font {
     }
 
     hcpp::u32 hypefont_active() noexcept { return active; }
+
+    hcpp::u32 hypefont_face_count() noexcept {
+        return ttf_faces_count < font_max_faces ? ttf_faces_count
+                                                : font_max_faces;
+    }
+
+    const char* hypefont_face_name(hcpp::u32 face) noexcept {
+        if (face >= hypefont_face_count()) {
+            return "";
+        }
+        return ttf_faces[face].name;
+    }
+
+    hcpp::u32 hypefont_face_named(const char* name) noexcept {
+        if (name == nullptr) {
+            return font_max_faces;
+        }
+        for (hcpp::u32 i = 0; i < hypefont_face_count(); ++i) {
+            const char* a = ttf_faces[i].name;
+            const char* b = name;
+            while (*a != '\0' && *a == *b) {
+                ++a;
+                ++b;
+            }
+            if (*a == '\0' && *b == '\0') {
+                return i;
+            }
+        }
+        return font_max_faces;
+    }
 
     bool hypefont_ready() noexcept { return loaded; }
 

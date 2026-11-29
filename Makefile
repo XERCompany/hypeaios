@@ -100,7 +100,7 @@ $(BUILD)/kernel.bin: $(KERNEL_OBJECTS) kernel/linker.ld
 	$(LD) -nostdlib -z noexecstack -T kernel/linker.ld -Map=$(BUILD)/kernel.map -o $@ $(KERNEL_OBJECTS)
 	$(PYTHON) tools/sign_kernel.py $@ --in-place
 
-PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/Montserrat.ttf \
+PAYLOAD_FILES := $(wildcard docs/wiki/*.md docs/research/*.md) cursor.png tools/fonts/ttf/Montserrat.ttf \
 	$(wildcard payload/wallpapers/*.png payload/help/*.txt payload/fonts/* payload/music/*.mp3)
 
 # One hybrid image: stage1/stage2 BIOS boot + hybrid MBR/GPT + FAT32 ESP
