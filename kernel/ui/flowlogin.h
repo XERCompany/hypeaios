@@ -13,6 +13,7 @@ namespace hype::ui::flowlogin {
     hcpp::u32 show(hcpp::graphics::Framebuffer& framebuffer) noexcept;
     void repaint(hcpp::graphics::Framebuffer& framebuffer) noexcept;
     bool handle_char(char ascii) noexcept;
+    bool handle_click(hcpp::i32 x, hcpp::i32 y) noexcept;
     hello::HelloResult submit() noexcept;
     State state() noexcept;
     bool authenticated() noexcept;

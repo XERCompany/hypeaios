@@ -44,5 +44,6 @@ namespace hype::session {
     hcpp::u32 session_begin(hcpp::graphics::Framebuffer& fb) noexcept;
     hcpp::u32 session_scripted_auth(hcpp::graphics::Framebuffer& fb) noexcept;
     bool session_handle_char(char ascii) noexcept;
+    bool session_handle_click(hcpp::i32 x, hcpp::i32 y) noexcept;
 
 }

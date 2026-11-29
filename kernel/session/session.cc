@@ -564,4 +564,10 @@ namespace hype::session {
         return ui::flowlogin::handle_char(ascii);
     }
 
+    bool session_handle_click(hcpp::i32 x, hcpp::i32 y) noexcept {
+        if (current_state == SessionState::Locked) return false;
+        if (current_state == SessionState::Registering) return false;
+        return ui::flowlogin::handle_click(x, y);
+    }
+
 }  // namespace hype::session

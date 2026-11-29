@@ -374,7 +374,7 @@ namespace hype::ui::flowlogin {
             mode = Mode::SignIn;
             listed_users = hello::hello_user_count();
             selected_index = 0;
-            select_user(0);
+            select_user(listed_users != 0 ? listed_users - 1 : 0);
             refresh_method_label();
         }
         if (session_uid != 0) {
@@ -545,5 +545,36 @@ namespace hype::ui::flowlogin {
     }
 
     hello::HelloResult last_result() noexcept { return last_submit; }
+
+    bool handle_click(hcpp::i32 x, hcpp::i32 y) noexcept {
+        if (screen_state != State::Shown) return false;
+        bool used = false;
+        // sign-in button submits — same as pressing Enter
+        const Rect sb = sign_in.bounds();
+        if (x >= sb.x && x < sb.x + sb.w && y >= sb.y && y < sb.y + sb.h) {
+            if (mode == Mode::SignIn) {
+                (void)submit();
+            }
+            used = true;
+        }
+        // avatar / user label zone cycles through enrolled users
+        const Rect ub = user_label.bounds();
+        if (!used && x >= ub.x - 40 && x < ub.x + ub.w + 40 &&
+            y >= ub.y - 30 && y < ub.y + ub.h + 6) {
+            cycle_user(true);
+            used = true;
+        }
+        // method hint line cycles the credential method
+        const Rect mb = method_label.bounds();
+        if (!used && x >= mb.x && x < mb.x + mb.w + 20 &&
+            y >= mb.y - 4 && y < mb.y + mb.h + 4) {
+            cycle_method();
+            used = true;
+        }
+        if (used && screen_fb != nullptr && screen_state == State::Shown) {
+            repaint(*screen_fb);
+        }
+        return used;
+    }
 
 }  // namespace hype::ui::flowlogin

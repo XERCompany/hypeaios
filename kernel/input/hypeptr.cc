@@ -10,6 +10,7 @@
 #include "kernel/usb/xhci.h"
 #include "kernel/session/idlelock.h"
 #include "kernel/session/session.h"
+#include "kernel/oobe/oobe.h"
 #include "kernel/win/winman.h"
 
 namespace hype::input {
@@ -71,7 +72,14 @@ namespace hype::input {
                 serial::write_dec32(static_cast<hcpp::u32>(y));
                 serial::write(" hit=");
                 if (!hype::session::session_logged_in()) {
-                    serial::write_line("locked");
+                    // greeter / first-run wizard own the screen here
+                    if (hype::oobe::oobe_active()) {
+                        hype::oobe::oobe_handle_click(x, y);
+                        serial::write_line("oobe");
+                    } else {
+                        hype::session::session_handle_click(x, y);
+                        serial::write_line("greeter");
+                    }
                     return;
                 }
                 if (hype::win::wm_handle_mouse(x, y, true)) {
