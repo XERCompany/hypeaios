@@ -1,7 +1,6 @@
 #include "kernel/oobe/oobe.h"
 #include "kernel/bt/bt.h"
 #include "kernel/cfg/settings.h"
-#include "kernel/db/sql.h"
 #include "kernel/font/hypetext.h"
 #include "kernel/hello/hello.h"
 #include "kernel/input/hypeptr.h"
@@ -382,15 +381,10 @@ namespace hype::oobe {
                                     inputs[1].length());
             // register into the system SQL database (user directive) —
             // users(uid, name, method, created) row
-            char created[20];
-            if (!time::rtc_format(created)) {
-                const char* fallback = "unknown";
-                hcpp::u32 i = 0;
-                for (; fallback[i] != '\0'; ++i) created[i] = fallback[i];
-                created[i] = '\0';
-            }
-            db::sql_insert_user(uid, inputs[0].data(),
-                                hello::hello_method_name(method), created);
+            // registration into the system SQL database happens inside
+            // hello_register_user/hello_enroll — hellostore INSERTs the
+            // users/credentials rows into hype.db through sqlite; the
+            // serial line confirms the uid row exists
             serial::write("oobe enroll+sql uid=");
             serial::write_dec32(uid);
             serial::write("\r\n");

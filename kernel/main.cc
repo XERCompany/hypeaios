@@ -136,8 +136,6 @@ namespace hcpp::ml { bool infer_selftest() noexcept; }
 namespace hype::vpn { bool ovpn_selftest() noexcept; }
 namespace hype::vpn { bool ike_selftest() noexcept; }
 namespace hype::bt { bool mesh_selftest() noexcept; }
-namespace hype::db { void sql_initialize() noexcept; }
-namespace hype::db { bool sql_selftest() noexcept; }
 namespace hype::time { bool tz_selftest() noexcept; }
 namespace hype::ui { bool raf_selftest() noexcept; }
 namespace hype::bt { bool gatt_selftest() noexcept; }
@@ -473,8 +471,6 @@ namespace {
         hype::vpn::ovpn_selftest();
         hype::vpn::ike_selftest();
         hype::bt::mesh_selftest();
-        hype::db::sql_initialize();
-        hype::db::sql_selftest();
         hype::time::tz_selftest();
         hype::ui::raf_selftest();
         hype::bt::gatt_selftest();
