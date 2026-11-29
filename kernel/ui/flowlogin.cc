@@ -343,9 +343,12 @@ namespace hype::ui::flowlogin {
             return 0;
         }
         build();
-        if (!keys_hooked) {
-            keys_hooked = input::subscribe_keys(&on_key, nullptr);
-        }
+        // NOTE: no direct subscribe_keys hook here — key events run in
+        // IRQ context, and handle_char repaints the full screen (far too
+        // much work for IRQ, and the reason greeter input appeared
+        // dead). The main loop pumps keyring ascii into
+        // session_handle_char in main-loop context instead.
+        (void)keys_hooked;
         screen_fb = &framebuffer;
         screen_state = State::Shown;
         secret.clear();

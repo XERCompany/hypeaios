@@ -1178,6 +1178,14 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             hype::input::cursor_draw(framebuffer);
         }
         if (!shell_active && !locked && !fbcon_up) {
+            // Greeter keyboard input: keyring ascii is pumped here, in
+            // main-loop context — never in the key IRQ, because the
+            // greeter repaints the full screen per key.
+            while (hype::input::keyring_count() != 0) {
+                const char key = hype::input::keyring_pop();
+                if (key == 0) break;
+                hype::session::session_handle_char(key);
+            }
             // Greeter/registration owns the scanout: input hooks repaint
             // on key events; once a second we repaint so the clock and
             // any toast animations stay live.
