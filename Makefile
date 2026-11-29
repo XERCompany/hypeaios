@@ -1,8 +1,20 @@
 NASM ?= nasm
+# Compiler selection: prefer the HypeAI-targeted clang from the
+# llvm-hypeai release (drop it at tools/llvm-hypeai or run
+# ./tools/fetch-llvm-hypeai.sh); fall back to the system clang with the
+# generic bare-metal triple.
+HYPE_CLANG := $(wildcard tools/llvm-hypeai/bin/clang++)
+ifeq ($(HYPE_CLANG),)
 TRIPLE := x86_64-unknown-none-elf
+else
+TRIPLE := x86_64-unknown-hypeai
+CXX := $(shell pwd)/tools/llvm-hypeai/bin/clang++
+endif
 CXX ?= clang++
 ifeq ($(origin CXX),default)
+ifeq ($(HYPE_CLANG),)
 CXX := clang++
+endif
 endif
 ifeq ($(origin CC),default)
 CC := clang
