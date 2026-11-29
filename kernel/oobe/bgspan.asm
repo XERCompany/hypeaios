@@ -7,6 +7,8 @@ global oobe_asm_hspan_blend
 section .text
 
 oobe_asm_hspan_blend:
+    push    r12
+    push    r13
     ; precompute color channels scaled by alpha — constant across the span
     mov     r10d, ecx              ; alpha
     mov     r11d, 256
@@ -44,4 +46,6 @@ oobe_asm_hspan_blend:
     dec     rsi
     jmp     .loop
 .done:
+    pop     r13
+    pop     r12
     ret
