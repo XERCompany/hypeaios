@@ -45,4 +45,5 @@ namespace hype::hxrt {
     const HxerHeader* system_app() noexcept;
     void dynamicpipe_selftest() noexcept;
     void audioproc_autostart() noexcept;
+    void panel_register_xau() noexcept;
 }

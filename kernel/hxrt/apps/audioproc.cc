@@ -6,6 +6,11 @@
 
 #include "kernel/audio/audiopcicard.h"
 #include "kernel/audio/hda.h"
+#include "kernel/ui/canvas.h"
+#include "kernel/ui/hyperui.h"
+#include "kernel/ui/theme.h"
+#include "kernel/win/xau.h"
+
 #include "kernel/hxrt/hxer.h"
 #include "kernel/serial.hpp"
 
@@ -68,6 +73,26 @@ namespace hype::hxrt {
         hcpp::u32 dev_phase = 0;
 
         hcpp::u32 dev_write_cursor = 0;
+        hcpp::u8 dev_volume = 0x30;  // HDA amp gain units (~mid scale)
+
+        // Consume control commands from pipe channel "audio.ctl":
+        //   "VOL+" / "VOL-" adjust output gain in 0x08 steps, applied
+        //   to the DAC and pin widgets through real HDA verbs.
+        void device_ctl_poll() noexcept {
+            hcpp::u8 cmd[8];
+            const hcpp::u32 got = pipe_read("audio.ctl", cmd, sizeof(cmd));
+            if (got < 4) {
+                return;
+            }
+            if (cmd[1] == 'O' && cmd[2] == 'L') {
+                if (cmd[3] == '+' && dev_volume < 0x70) dev_volume += 0x08;
+                if (cmd[3] == '-' && dev_volume >= 0x08) dev_volume -= 0x08;
+                audio::hda::hda_volume_set(dev_controller, dev_playback.codec,
+                                           dev_playback.dac_node, dev_volume, false);
+                audio::hda::hda_volume_set(dev_controller, dev_playback.codec,
+                                           dev_playback.pin_node, dev_volume, false);
+            }
+        }
 
         void device_feed_samples(const hcpp::i16* src, hcpp::u32 count) noexcept {
             hcpp::i16* ring = reinterpret_cast<hcpp::i16*>(
@@ -82,6 +107,7 @@ namespace hype::hxrt {
         // Drain pipe PCM into the ring; fill with a quiet reference tone
         // when nothing is queued so the stream never underruns.
         void device_feed(hcpp::u32 frames) noexcept {
+            device_ctl_poll();
             static hcpp::u8 queued[4096];
             const hcpp::u32 got = pipe_read("audio.device", queued, sizeof(queued));
             if (got != 0) {
@@ -101,6 +127,7 @@ namespace hype::hxrt {
 
         void device_entry(AppCtx&) noexcept {
             pipe_open("audio.device", true);
+            pipe_open("audio.ctl", false);
             if (dev_ready) {
                 return;
             }
@@ -143,7 +170,77 @@ namespace hype::hxrt {
             serial::write("\r\n");
         }
 
-        void panel_entry(AppCtx&) noexcept {}
+        // ---- ShellEnginePanel.hxersys: volume control surface ----------
+        // XAU window: volume bar plus - / + click zones. Clicks send VOL-
+        // /VOL+ commands through pipe channel "audio.ctl" which the
+        // device applies as real HDA amp-gain verbs.
+
+        hcpp::u8 panel_volume_pct = 50;
+
+        void panel_paint(hcpp::graphics::Framebuffer& fb,
+                         hype::ui::Rect client, hype::ui::Rect clip) noexcept {
+            hype::ui::Canvas canvas(fb);
+            canvas.set_clip(clip);
+            hype::ui::rui_panel(canvas, client, hype::ui::rui_elev_card);
+            const hype::ui::Theme& theme = hype::ui::theme_active();
+            hcpp::i32 x = client.x + 14;
+            hcpp::i32 y = client.y + 12;
+            canvas.draw_text(x, y, "ShellEnginePanel - audio",
+                             canvas.color(theme.accent));
+            y += 30;
+            canvas.draw_text(x, y, "-", canvas.color(theme.fg));
+            const hcpp::i32 bar_x = x + 24;
+            const hcpp::i32 bar_w = client.w - 24 - 28 - 14;
+            const hcpp::i32 fill = bar_w * panel_volume_pct / 100;
+            hype::ui::Rect bar{bar_x, y + 2, bar_w, 10};
+            canvas.fill_rect(bar, canvas.color(theme.muted_fg));
+            hype::ui::Rect fillr{bar_x, y + 2, fill, 10};
+            canvas.fill_rect(fillr, canvas.color(theme.accent));
+            canvas.draw_text(bar_x + bar_w + 10, y, "+",
+                             canvas.color(theme.fg));
+        }
+
+        hcpp::i32 panel_wndproc(hype::win::XAU win, hcpp::u32 msg,
+                                hcpp::u64 wparam, hcpp::u64 lparam) noexcept {
+            switch (msg) {
+                case hype::win::XAU_MSG_PAINT: {
+                    const hype::win::XauDC* dc =
+                        reinterpret_cast<const hype::win::XauDC*>(lparam);
+                    if (dc != nullptr && dc->fb != nullptr &&
+                        dc->fb->valid() && !dc->client.empty()) {
+                        panel_paint(*dc->fb, dc->client, dc->clip);
+                    }
+                    return 0;
+                }
+                case hype::win::XAU_MSG_LBUTTONDOWN: {
+                    const hcpp::i32 cx =
+                        static_cast<hcpp::i16>(lparam & 0xFFFF);
+                    hype::ui::Rect client{};
+                    hype::win::xau_client_rect(win, client);
+                    pipe_open("audio.ctl", false);
+                    if (cx < client.x + 38) {
+                        if (panel_volume_pct >= 10) panel_volume_pct -= 10;
+                        pipe_write("audio.ctl",
+                            reinterpret_cast<const hcpp::u8*>("VOL-"), 4);
+                    } else {
+                        if (panel_volume_pct <= 90) panel_volume_pct += 10;
+                        pipe_write("audio.ctl",
+                            reinterpret_cast<const hcpp::u8*>("VOL+"), 4);
+                    }
+                    hype::win::xau_invalidate(win, nullptr);
+                    return 0;
+                }
+                default:
+                    return hype::win::xau_defproc(win, msg, wparam, lparam);
+            }
+        }
+
+        void panel_entry(AppCtx& ctx) noexcept {
+            if (ctx.fb == nullptr || !ctx.fb->valid() || ctx.region.empty()) {
+                return;
+            }
+            panel_paint(*ctx.fb, ctx.region, ctx.paint_clip());
+        }
 
         // ---- System.hxersys: system service registry --------------------
         // Services register a name + state; boot ordering is implicit in
@@ -185,6 +282,10 @@ namespace hype::hxrt {
         void nop_close(AppCtx&) noexcept {}
 
     }  // namespace
+
+    void panel_register_xau() noexcept {
+        hype::win::xau_register_class("ShellEnginePanel", &panel_wndproc, 0, 0);
+    }
 
     void audioproc_autostart() noexcept {
         AppCtx ctx{};
