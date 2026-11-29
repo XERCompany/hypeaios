@@ -95,9 +95,12 @@ namespace hype::hxrt {
         }
 
         void device_feed_samples(const hcpp::i16* src, hcpp::u32 count) noexcept {
+            const hcpp::u32 total = dev_playback.buffer_bytes / 2;
+            if (!dev_ready || total == 0) {
+                return;
+            }
             hcpp::i16* ring = reinterpret_cast<hcpp::i16*>(
                 static_cast<hcpp::size_t>(dev_playback.buffer_phys));
-            const hcpp::u32 total = dev_playback.buffer_bytes / 2;
             for (hcpp::u32 i = 0; i < count; ++i) {
                 ring[(dev_write_cursor + i) % total] = src[i];
             }
@@ -294,7 +297,9 @@ namespace hype::hxrt {
         device_entry(ctx);
         player_entry(ctx);
         provider_pump();
-        device_feed(512);
+        if (dev_ready) {
+            device_feed(512);
+        }
     }
 
     const HxerHeader* audioplayer_app() noexcept {
