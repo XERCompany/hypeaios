@@ -337,7 +337,6 @@ namespace hype::oobe {
             const ui::Rect screen{0, 0, static_cast<hcpp::i32>(fb.width()),
                                   static_cast<hcpp::i32>(fb.height())};
             paint_background(canvas, screen);
-
             // Card: centered, shadcn-like proportions, cyberpunk edges
             const hcpp::i32 cw = 560;
             const hcpp::i32 ch = 520;
@@ -478,9 +477,12 @@ namespace hype::oobe {
     void oobe_frame(hcpp::graphics::Framebuffer& fb) noexcept {
         if (!active) return;
         ++anim_tick;
-        // animated grid scrolls constantly; repaint every frame is too
-        // much under TCG — every 4th pump tick is a good compromise.
-        if (dirty || (anim_tick & 3) == 0) {
+        // Static frame: repaint ONLY on interaction. Under TCG a single
+        // full-screen paint costs ~a second — any periodic repaint makes
+        // the scanout permanently mid-frame, so the animated grid scroll
+        // is traded for a steady picture (the grid itself stays as the
+        // cyberpunk backdrop, just not scrolling).
+        if (dirty) {
             paint(fb);
             dirty = false;
         }
