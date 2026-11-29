@@ -72,6 +72,8 @@ namespace hype::interrupts {
     }  // namespace
     volatile hcpp::u64 faultkill_vector;
     volatile hcpp::u64 faultkill_rip;
+    volatile hcpp::u64 faultkill_err;
+    volatile hcpp::u64 faultkill_cr2;
 
     // Ring0 re-entry target for ring3 fault containment: runs through a
     // normal iret out of isr_common, so the thread exits with the same
@@ -88,6 +90,10 @@ namespace hype::interrupts {
             serial::write_hex64(faultkill_vector);
             serial::write(" rip=");
             serial::write_hex64(faultkill_rip);
+            serial::write(" err=");
+            serial::write_hex64(faultkill_err);
+            serial::write(" cr2=");
+            serial::write_hex64(faultkill_cr2);
             serial::write("\r\n");
         }
         sched::exit();  // noreturn
@@ -135,6 +141,8 @@ namespace hype::interrupts {
                 if (cur != nullptr && cur->user_ctx != nullptr) {
                     faultkill_vector = vector;
                     faultkill_rip = regs->rip;
+                    faultkill_err = error;
+                    faultkill_cr2 = hype_cpu_read_cr2();
                     regs->rip = reinterpret_cast<hcpp::u64>(&faultkill_thunk);
                     regs->cs = 0x18;  // kernel code selector, RPL0
                     regs->rflags = 0x202;

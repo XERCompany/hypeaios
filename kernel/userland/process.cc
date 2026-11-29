@@ -58,6 +58,10 @@ namespace hype::userland {
             // granular — large enough to be unpredictable, small enough
             // to stay clear of the slot-4 ceiling with the full layout.
             const hcpp::u64 slots2m = (entropy % 128);  // 128 x 2 MiB
+#ifdef HYPE_ASLR_OFF
+            (void)slots2m;
+            return 0;
+#endif
             return slots2m * 2 * 1024 * 1024;
         }
     }  // namespace
@@ -81,7 +85,12 @@ namespace hype::userland {
             memory::vmm_map_page_in_root(space, user_stack_va + slide0, stack_phys, true, true, false) &&
             memory::vmm_map_page_in_root(space, user_stack_va + slide0 + memory::page_size,
                                          stack_phys + memory::page_size, true, true, false) &&
-            memory::vmm_map_page_in_root(space, user_shared_va + slide0, shared_phys, true, true, false);
+            // Shared page stays at the fixed VA: the hand-built blob
+            // binaries bake the address into their machine code, so it
+            // cannot slide without a relocation format. It is a plain
+            // non-executable data page — the ASLR value lives in the
+            // code/stack slide.
+            memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
         if (!mapped) return 0;
         Process& p = processes[used];
         p.pid = next_pid;
@@ -138,7 +147,7 @@ namespace hype::userland {
                  memory::vmm_map_page_in_root(space, user_stack_va + slide, stack_phys, true, true, false) &&
                  memory::vmm_map_page_in_root(space, user_stack_va + slide + memory::page_size,
                                               stack_phys + memory::page_size, true, true, false) &&
-                 memory::vmm_map_page_in_root(space, user_shared_va + slide, shared_phys, true, true, false);
+                 memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
         if (!mapped) return 0;
         Process& p = processes[used];
         p.pid = next_pid++;
