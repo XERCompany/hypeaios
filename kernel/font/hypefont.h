@@ -17,13 +17,19 @@ namespace hype::font {
         bool valid() const noexcept;
     };
 
-    extern const hcpp::u8 montserrat_ttf_zlib[];
-    extern const hcpp::u32 montserrat_ttf_zlib_size;
-    extern const hcpp::u32 montserrat_ttf_size;
+    enum FontFaceId : hcpp::u32 {
+        FontSans = 0,       // Montserrat — UI default
+        FontDejaVuSans = 1,
+        FontMono = 2,       // DejaVu Sans Mono — consoles/terminals
+        FontSerif = 3,
+        FontFaceCount = 4,
+    };
 
     bool font_init() noexcept;
     bool hypefont_load(const hcpp::u8* data, hcpp::size_t size) noexcept;
     bool hypefont_ready() noexcept;
+    bool hypefont_select(hcpp::u32 face) noexcept;
+    hcpp::u32 hypefont_active() noexcept;
     FontGlyphMetric font_glyph(hcpp::u32 codepoint) noexcept;
     hcpp::u32 font_glyph_count() noexcept;
     hcpp::u32 font_em_px() noexcept;

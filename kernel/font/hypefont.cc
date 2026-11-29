@@ -11,30 +11,99 @@ namespace hype::font {
     namespace {
 
         constexpr hcpp::size_t ttf_buffer_cap = 1024 * 1024;
-        hcpp::u8 ttf_buffer[ttf_buffer_cap];
+        hcpp::u8 ttf_buffer[FontFaceCount][ttf_buffer_cap];
+        bool loaded_face[FontFaceCount] = {};
+        hcpp::u32 active = FontSans;
         bool loaded = false;
+
+        struct EmbeddedFont {
+            const hcpp::u8* zlib;
+            hcpp::u32 zlib_size;
+            hcpp::u32 raw_size;
+        };
+        // Symbol references into the generated ttf_data.cc.
+        extern const hcpp::u8 montserrat_zlib[];
+        extern const hcpp::u32 montserrat_zlib_size;
+        extern const hcpp::u32 montserrat_size;
+        extern const hcpp::u8 dejavu_sans_zlib[];
+        extern const hcpp::u32 dejavu_sans_zlib_size;
+        extern const hcpp::u32 dejavu_sans_size;
+        extern const hcpp::u8 dejavu_sans_mono_zlib[];
+        extern const hcpp::u32 dejavu_sans_mono_zlib_size;
+        extern const hcpp::u32 dejavu_sans_mono_size;
+        extern const hcpp::u8 dejavu_serif_zlib[];
+        extern const hcpp::u32 dejavu_serif_zlib_size;
+        extern const hcpp::u32 dejavu_serif_size;
+
+        EmbeddedFont embedded_at(hcpp::u32 face) noexcept {
+            switch (face) {
+                case FontDejaVuSans:
+                    return {dejavu_sans_zlib, dejavu_sans_zlib_size,
+                            dejavu_sans_size};
+                case FontMono:
+                    return {dejavu_sans_mono_zlib, dejavu_sans_mono_zlib_size,
+                            dejavu_sans_mono_size};
+                case FontSerif:
+                    return {dejavu_serif_zlib, dejavu_serif_zlib_size,
+                            dejavu_serif_size};
+                default:
+                    return {montserrat_zlib, montserrat_zlib_size,
+                            montserrat_size};
+            }
+        }
+
+        bool load_face(hcpp::u32 face) noexcept {
+            if (face >= FontFaceCount || loaded_face[face]) {
+                return face < FontFaceCount && loaded_face[face];
+            }
+            const EmbeddedFont em = embedded_at(face);
+            hcpp::size_t produced = 0;
+            if (!codec::image::inflate_zlib(em.zlib, em.zlib_size,
+                                            ttf_buffer[face],
+                                            ttf_buffer_cap, produced) ||
+                produced != em.raw_size) {
+                return false;
+            }
+            loaded_face[face] =
+                ttf::parse_face(face, ttf_buffer[face], produced);
+            return loaded_face[face];
+        }
 
     }  // namespace
 
     bool FontGlyphMetric::valid() const noexcept { return glyph_index != 0; }
 
     bool hypefont_load(const hcpp::u8* data, hcpp::size_t size) noexcept {
-        loaded = ttf::parse(data, size);
+        loaded = ttf::parse_face(FontSans, data, size);
+        loaded_face[FontSans] = loaded;
         rast::reset();
         return loaded;
     }
 
     bool font_init() noexcept {
-        hcpp::size_t produced = 0;
-        if (!codec::image::inflate_zlib(montserrat_ttf_zlib,
-                                      montserrat_ttf_zlib_size, ttf_buffer,
-                                      sizeof(ttf_buffer), produced) ||
-            produced != montserrat_ttf_size) {
-            loaded = false;
+        // Every embedded face inflates into its own static buffer and
+        // parses into its own ttf:: face slot; failure of a non-default
+        // face does not block the UI font.
+        loaded = load_face(FontSans);
+        load_face(FontDejaVuSans);
+        load_face(FontMono);
+        load_face(FontSerif);
+        return loaded;
+    }
+
+    bool hypefont_select(hcpp::u32 face) noexcept {
+        if (face >= FontFaceCount || !loaded_face[face]) {
             return false;
         }
-        return hypefont_load(ttf_buffer, produced);
+        if (!ttf::select_face(face)) {
+            return false;
+        }
+        active = face;
+        rast::reset();
+        return true;
     }
+
+    hcpp::u32 hypefont_active() noexcept { return active; }
 
     bool hypefont_ready() noexcept { return loaded; }
 

@@ -21,6 +21,9 @@ namespace hype::font::ttf {
     };
 
     bool parse(const hcpp::u8* data, hcpp::size_t size) noexcept;
+    bool parse_face(hcpp::u32 index, const hcpp::u8* data, hcpp::size_t size) noexcept;
+    bool select_face(hcpp::u32 index) noexcept;
+    hcpp::u32 face_count() noexcept;
     bool ready() noexcept;
     hcpp::u16 units_per_em() noexcept;
     hcpp::i32 ascent() noexcept;

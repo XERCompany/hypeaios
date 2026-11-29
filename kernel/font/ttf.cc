@@ -44,7 +44,10 @@ namespace hype::font::ttf {
             hcpp::i16 loca_long = 0;
         };
 
-        Face face;
+        constexpr hcpp::u32 max_faces = 4;
+        Face faces[max_faces];
+        hcpp::u32 active_face = 0;
+        Face& face_active() noexcept { return faces[active_face]; }
         TtfOutline scratch[max_compound_depth + 1];
         TtfOutline empty_outline;
 
@@ -65,15 +68,15 @@ namespace hype::font::ttf {
 
         bool find_table(hcpp::u32 tag, hcpp::u32& offset,
                         hcpp::u32& length) noexcept {
-            const hcpp::u16 count = ru16(face.data + 4);
+            const hcpp::u16 count = ru16(face_active().data + 4);
             for (hcpp::u32 index = 0; index < count; ++index) {
-                const hcpp::u8* record = face.data + 12 + index * 16;
+                const hcpp::u8* record = face_active().data + 12 + index * 16;
                 if (ru32(record) != tag) {
                     continue;
                 }
                 const hcpp::u32 off = ru32(record + 8);
                 const hcpp::u32 len = ru32(record + 12);
-                if (static_cast<hcpp::u64>(off) + len > face.size) {
+                if (static_cast<hcpp::u64>(off) + len > face_active().size) {
                     return false;
                 }
                 offset = off;
@@ -91,12 +94,12 @@ namespace hype::font::ttf {
         }
 
         bool pick_cmap() noexcept {
-            const hcpp::u8* cmap = face.data + face.cmap;
-            if (face.cmap_len < 4 || ru16(cmap) != 0) {
+            const hcpp::u8* cmap = face_active().data + face_active().cmap;
+            if (face_active().cmap_len < 4 || ru16(cmap) != 0) {
                 return false;
             }
             const hcpp::u16 count = ru16(cmap + 2);
-            if (4 + static_cast<hcpp::u32>(count) * 8 > face.cmap_len) {
+            if (4 + static_cast<hcpp::u32>(count) * 8 > face_active().cmap_len) {
                 return false;
             }
             hcpp::u32 fmt12 = 0;
@@ -104,31 +107,31 @@ namespace hype::font::ttf {
             for (hcpp::u32 index = 0; index < count; ++index) {
                 const hcpp::u8* record = cmap + 4 + index * 8;
                 const hcpp::u32 sub = ru32(record + 4);
-                if (sub + 2 > face.cmap_len) {
+                if (sub + 2 > face_active().cmap_len) {
                     continue;
                 }
                 const hcpp::u16 fmt = ru16(cmap + sub);
-                if (fmt == 12 && fmt12 == 0 && sub + 16 <= face.cmap_len) {
+                if (fmt == 12 && fmt12 == 0 && sub + 16 <= face_active().cmap_len) {
                     fmt12 = sub;
-                } else if (fmt == 4 && fmt4 == 0 && sub + 16 <= face.cmap_len) {
+                } else if (fmt == 4 && fmt4 == 0 && sub + 16 <= face_active().cmap_len) {
                     fmt4 = sub;
                 }
             }
             if (fmt12 != 0) {
-                face.cmap_sub = fmt12;
-                face.cmap_fmt = 12;
+                face_active().cmap_sub = fmt12;
+                face_active().cmap_fmt = 12;
                 return true;
             }
             if (fmt4 != 0) {
-                face.cmap_sub = fmt4;
-                face.cmap_fmt = 4;
+                face_active().cmap_sub = fmt4;
+                face_active().cmap_fmt = 4;
                 return true;
             }
             return false;
         }
 
         hcpp::u16 cmap_fmt4(hcpp::u32 codepoint) noexcept {
-            const hcpp::u8* sub = face.data + face.cmap + face.cmap_sub;
+            const hcpp::u8* sub = face_active().data + face_active().cmap + face_active().cmap_sub;
             if (codepoint > 0xFFFF) {
                 return 0;
             }
@@ -159,8 +162,8 @@ namespace hype::font::ttf {
             }
             const hcpp::u8* at = roffs + low * 2 + roff +
                                  (codepoint - ru16(starts + low * 2)) * 2;
-            if (at + 2 > face.data + face.size ||
-                at < face.data + face.cmap + face.cmap_sub) {
+            if (at + 2 > face_active().data + face_active().size ||
+                at < face_active().data + face_active().cmap + face_active().cmap_sub) {
                 return 0;
             }
             hcpp::u16 glyph = ru16(at);
@@ -172,9 +175,9 @@ namespace hype::font::ttf {
         }
 
         hcpp::u16 cmap_fmt12(hcpp::u32 codepoint) noexcept {
-            const hcpp::u8* sub = face.data + face.cmap + face.cmap_sub;
+            const hcpp::u8* sub = face_active().data + face_active().cmap + face_active().cmap_sub;
             const hcpp::u32 groups = ru32(sub + 12);
-            if (16 + static_cast<hcpp::u64>(groups) * 12 > face.cmap_len ||
+            if (16 + static_cast<hcpp::u64>(groups) * 12 > face_active().cmap_len ||
                 groups == 0) {
                 return 0;
             }
@@ -196,14 +199,14 @@ namespace hype::font::ttf {
             const hcpp::u64 glyph =
                 static_cast<hcpp::u64>(ru32(table + low * 12 + 8)) +
                 (codepoint - ru32(table + low * 12));
-            return glyph < face.num_glyphs && glyph < 0x10000
+            return glyph < face_active().num_glyphs && glyph < 0x10000
                        ? static_cast<hcpp::u16>(glyph)
                        : 0;
         }
 
         hcpp::u32 glyph_offset(hcpp::u16 glyph) noexcept {
-            const hcpp::u8* loca = face.data + face.loca;
-            if (face.loca_long) {
+            const hcpp::u8* loca = face_active().data + face_active().loca;
+            if (face_active().loca_long) {
                 return ru32(loca + static_cast<hcpp::u32>(glyph) * 4);
             }
             return static_cast<hcpp::u32>(
@@ -315,7 +318,7 @@ namespace hype::font::ttf {
 
         bool load_glyph(hcpp::u16 glyph, hcpp::u32 depth,
                         TtfOutline* out) noexcept {
-            if (depth > max_compound_depth || glyph >= face.num_glyphs) {
+            if (depth > max_compound_depth || glyph >= face_active().num_glyphs) {
                 return false;
             }
             const hcpp::u32 begin = glyph_offset(glyph);
@@ -323,10 +326,10 @@ namespace hype::font::ttf {
             if (end <= begin) {
                 return true;
             }
-            if (end > face.glyf_len || end - begin < 10) {
+            if (end > face_active().glyf_len || end - begin < 10) {
                 return false;
             }
-            const hcpp::u8* g = face.data + face.glyf + begin;
+            const hcpp::u8* g = face_active().data + face_active().glyf + begin;
             const hcpp::u32 length = end - begin;
             out->x_min = ri16(g + 2);
             out->y_min = ri16(g + 4);
@@ -436,8 +439,13 @@ namespace hype::font::ttf {
 
     }  // namespace
 
+    bool parse_face(hcpp::u32 index, const hcpp::u8* data,
+                    hcpp::size_t size) noexcept;
+    bool select_face(hcpp::u32 index) noexcept;
+    hcpp::u32 face_count() noexcept;
+
     bool parse(const hcpp::u8* data, hcpp::size_t size) noexcept {
-        face = Face{};
+        face_active() = Face{};
         if (data == nullptr || size < 12) {
             return false;
         }
@@ -450,8 +458,8 @@ namespace hype::font::ttf {
             12 + static_cast<hcpp::u64>(count) * 16 > size) {
             return false;
         }
-        face.data = data;
-        face.size = size;
+        face_active().data = data;
+        face_active().size = size;
         hcpp::u32 head = 0;
         hcpp::u32 head_len = 0;
         hcpp::u32 hhea = 0;
@@ -463,116 +471,116 @@ namespace hype::font::ttf {
         hcpp::u32 kern_len = 0;
         if (!find_table(tag_of('h', 'e', 'a', 'd'), head, head_len) ||
             !find_table(tag_of('h', 'h', 'e', 'a'), hhea, hhea_len) ||
-            !find_table(tag_of('h', 'm', 't', 'x'), face.hmtx, hmtx_len) ||
-            !find_table(tag_of('l', 'o', 'c', 'a'), face.loca, loca_len) ||
-            !find_table(tag_of('g', 'l', 'y', 'f'), face.glyf,
-                        face.glyf_len) ||
+            !find_table(tag_of('h', 'm', 't', 'x'), face_active().hmtx, hmtx_len) ||
+            !find_table(tag_of('l', 'o', 'c', 'a'), face_active().loca, loca_len) ||
+            !find_table(tag_of('g', 'l', 'y', 'f'), face_active().glyf,
+                        face_active().glyf_len) ||
             !find_table(tag_of('m', 'a', 'x', 'p'), maxp, maxp_len) ||
-            !find_table(tag_of('c', 'm', 'a', 'p'), face.cmap,
-                        face.cmap_len)) {
-            face.data = nullptr;
+            !find_table(tag_of('c', 'm', 'a', 'p'), face_active().cmap,
+                        face_active().cmap_len)) {
+            face_active().data = nullptr;
             return false;
         }
-        find_table(tag_of('k', 'e', 'r', 'n'), face.kern, kern_len);
+        find_table(tag_of('k', 'e', 'r', 'n'), face_active().kern, kern_len);
         if (head_len < 54 || hhea_len < 36 || maxp_len < 6) {
-            face.data = nullptr;
+            face_active().data = nullptr;
             return false;
         }
         const hcpp::u8* head_p = data + head;
         const hcpp::u8* hhea_p = data + hhea;
         const hcpp::u8* maxp_p = data + maxp;
-        face.units_per_em = ru16(head_p + 18);
-        face.loca_long = ri16(head_p + 50);
-        face.asc = ri16(hhea_p + 4);
-        face.desc = ri16(hhea_p + 6);
-        face.gap = ri16(hhea_p + 8);
-        face.num_hmetrics = ru16(hhea_p + 34);
-        face.num_glyphs = ru16(maxp_p + 4);
-        if (face.units_per_em < 16 || face.units_per_em > 16384 ||
-            face.num_glyphs == 0 || face.num_hmetrics == 0 ||
-            face.num_hmetrics > face.num_glyphs ||
-            (face.loca_long != 0 && face.loca_long != 1)) {
-            face.data = nullptr;
+        face_active().units_per_em = ru16(head_p + 18);
+        face_active().loca_long = ri16(head_p + 50);
+        face_active().asc = ri16(hhea_p + 4);
+        face_active().desc = ri16(hhea_p + 6);
+        face_active().gap = ri16(hhea_p + 8);
+        face_active().num_hmetrics = ru16(hhea_p + 34);
+        face_active().num_glyphs = ru16(maxp_p + 4);
+        if (face_active().units_per_em < 16 || face_active().units_per_em > 16384 ||
+            face_active().num_glyphs == 0 || face_active().num_hmetrics == 0 ||
+            face_active().num_hmetrics > face_active().num_glyphs ||
+            (face_active().loca_long != 0 && face_active().loca_long != 1)) {
+            face_active().data = nullptr;
             return false;
         }
         const hcpp::u64 hmtx_need =
-            static_cast<hcpp::u64>(face.num_hmetrics) * 4 +
-            static_cast<hcpp::u64>(face.num_glyphs - face.num_hmetrics) * 2;
+            static_cast<hcpp::u64>(face_active().num_hmetrics) * 4 +
+            static_cast<hcpp::u64>(face_active().num_glyphs - face_active().num_hmetrics) * 2;
         const hcpp::u64 loca_need =
-            static_cast<hcpp::u64>(face.num_glyphs + 1) *
-            (face.loca_long ? 4 : 2);
+            static_cast<hcpp::u64>(face_active().num_glyphs + 1) *
+            (face_active().loca_long ? 4 : 2);
         if (hmtx_need > hmtx_len || loca_need > loca_len) {
-            face.data = nullptr;
+            face_active().data = nullptr;
             return false;
         }
         if (!pick_cmap()) {
-            face.data = nullptr;
+            face_active().data = nullptr;
             return false;
         }
         return true;
     }
 
-    bool ready() noexcept { return face.data != nullptr; }
+    bool ready() noexcept { return face_active().data != nullptr; }
 
-    hcpp::u16 units_per_em() noexcept { return face.units_per_em; }
+    hcpp::u16 units_per_em() noexcept { return face_active().units_per_em; }
 
-    hcpp::i32 ascent() noexcept { return face.asc; }
+    hcpp::i32 ascent() noexcept { return face_active().asc; }
 
-    hcpp::i32 descent() noexcept { return face.desc; }
+    hcpp::i32 descent() noexcept { return face_active().desc; }
 
-    hcpp::i32 line_gap() noexcept { return face.gap; }
+    hcpp::i32 line_gap() noexcept { return face_active().gap; }
 
-    hcpp::u32 glyph_count() noexcept { return face.num_glyphs; }
+    hcpp::u32 glyph_count() noexcept { return face_active().num_glyphs; }
 
     hcpp::u16 glyph_index(hcpp::u32 codepoint) noexcept {
-        if (face.data == nullptr || codepoint > 0x10FFFF) {
+        if (face_active().data == nullptr || codepoint > 0x10FFFF) {
             return 0;
         }
-        const hcpp::u16 glyph = face.cmap_fmt == 12
+        const hcpp::u16 glyph = face_active().cmap_fmt == 12
                                     ? cmap_fmt12(codepoint)
                                     : cmap_fmt4(codepoint);
-        return glyph < face.num_glyphs ? glyph : 0;
+        return glyph < face_active().num_glyphs ? glyph : 0;
     }
 
     hcpp::i32 advance(hcpp::u16 glyph) noexcept {
-        if (face.data == nullptr || glyph >= face.num_glyphs) {
+        if (face_active().data == nullptr || glyph >= face_active().num_glyphs) {
             return 0;
         }
-        const hcpp::u16 index = glyph < face.num_hmetrics
+        const hcpp::u16 index = glyph < face_active().num_hmetrics
                                     ? glyph
                                     : static_cast<hcpp::u16>(
-                                          face.num_hmetrics - 1);
-        return ru16(face.data + face.hmtx + index * 4);
+                                          face_active().num_hmetrics - 1);
+        return ru16(face_active().data + face_active().hmtx + index * 4);
     }
 
     hcpp::i32 left_side_bearing(hcpp::u16 glyph) noexcept {
-        if (face.data == nullptr || glyph >= face.num_glyphs) {
+        if (face_active().data == nullptr || glyph >= face_active().num_glyphs) {
             return 0;
         }
-        const hcpp::u8* hmtx = face.data + face.hmtx;
-        if (glyph < face.num_hmetrics) {
+        const hcpp::u8* hmtx = face_active().data + face_active().hmtx;
+        if (glyph < face_active().num_hmetrics) {
             return ri16(hmtx + glyph * 4 + 2);
         }
-        return ri16(hmtx + face.num_hmetrics * 4 +
-                    (glyph - face.num_hmetrics) * 2);
+        return ri16(hmtx + face_active().num_hmetrics * 4 +
+                    (glyph - face_active().num_hmetrics) * 2);
     }
 
     hcpp::i32 kerning(hcpp::u16 left, hcpp::u16 right) noexcept {
-        if (face.data == nullptr || face.kern == 0) {
+        if (face_active().data == nullptr || face_active().kern == 0) {
             return 0;
         }
-        const hcpp::u8* kern = face.data + face.kern;
+        const hcpp::u8* kern = face_active().data + face_active().kern;
         if (ru16(kern) != 0 || ru16(kern + 2) == 0) {
             return 0;
         }
         const hcpp::u8* sub = kern + 4;
-        if (sub + 6 > face.data + face.size ||
+        if (sub + 6 > face_active().data + face_active().size ||
             (ru16(sub + 4) >> 8) != 0) {
             return 0;
         }
         const hcpp::u16 pairs = ru16(sub + 6);
         if (sub + 14 + static_cast<hcpp::u64>(pairs) * 6 >
-            face.data + face.size) {
+            face_active().data + face_active().size) {
             return 0;
         }
         const hcpp::u32 key =
@@ -598,7 +606,7 @@ namespace hype::font::ttf {
     bool glyph_box(hcpp::u16 glyph, hcpp::i16& x_min, hcpp::i16& y_min,
                    hcpp::i16& x_max, hcpp::i16& y_max) noexcept {
         x_min = y_min = x_max = y_max = 0;
-        if (face.data == nullptr || glyph >= face.num_glyphs) {
+        if (face_active().data == nullptr || glyph >= face_active().num_glyphs) {
             return false;
         }
         const hcpp::u32 begin = glyph_offset(glyph);
@@ -606,10 +614,10 @@ namespace hype::font::ttf {
         if (end <= begin) {
             return true;
         }
-        if (end > face.glyf_len || end - begin < 10) {
+        if (end > face_active().glyf_len || end - begin < 10) {
             return false;
         }
-        const hcpp::u8* g = face.data + face.glyf + begin;
+        const hcpp::u8* g = face_active().data + face_active().glyf + begin;
         x_min = ri16(g + 2);
         y_min = ri16(g + 4);
         x_max = ri16(g + 6);
@@ -618,7 +626,7 @@ namespace hype::font::ttf {
     }
 
     const TtfOutline* outline(hcpp::u16 glyph) noexcept {
-        if (face.data == nullptr || glyph >= face.num_glyphs) {
+        if (face_active().data == nullptr || glyph >= face_active().num_glyphs) {
             return nullptr;
         }
         TtfOutline* out = &scratch[max_compound_depth];
@@ -628,5 +636,37 @@ namespace hype::font::ttf {
         }
         return out;
     }
+
+    bool parse_face(hcpp::u32 index, const hcpp::u8* data,
+                    hcpp::size_t size) noexcept {
+        if (index >= max_faces) {
+            return false;
+        }
+        const hcpp::u32 saved = active_face;
+        active_face = index;
+        const bool ok = parse(data, size);
+        if (!ok) {
+            active_face = saved;
+        }
+        return ok;
+    }
+
+    bool select_face(hcpp::u32 index) noexcept {
+        if (index >= max_faces || face_active().data == nullptr) {
+            // validate target before switching
+        }
+        if (index >= max_faces) {
+            return false;
+        }
+        const hcpp::u32 saved = active_face;
+        active_face = index;
+        if (face_active().data == nullptr) {
+            active_face = saved;
+            return false;
+        }
+        return true;
+    }
+
+    hcpp::u32 face_count() noexcept { return max_faces; }
 
 }  // namespace hype::font::ttf

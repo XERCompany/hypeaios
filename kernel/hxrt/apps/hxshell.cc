@@ -405,6 +405,11 @@ namespace hype::hxrt {
             if (client.empty() || clip.empty()) {
                 return;
             }
+            // Console text renders in DejaVu Sans Mono: the UI default
+            // (Montserrat) is proportional, which scattered glyphs across
+            // the fixed cell grid. The active face is restored afterwards.
+            const hcpp::u32 prev_face = hype::font::hypefont_active();
+            hype::font::hypefont_select(hype::font::FontMono);
             if (!booted) {
                 shell_reset();
             }
@@ -480,6 +485,7 @@ namespace hype::hxrt {
                     }
                 }
             }
+            hype::font::hypefont_select(prev_face);
         }
 
         // ---- input editing -----------------------------------------------------
