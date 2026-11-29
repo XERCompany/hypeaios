@@ -8,6 +8,21 @@
 
 namespace hype::font {
 
+    // Symbol references into the generated ttf_data.cc — declared at
+    // namespace scope so the linkage matches the generated file exactly.
+    extern const hcpp::u8 montserrat_zlib[];
+    extern const hcpp::u32 montserrat_zlib_size;
+    extern const hcpp::u32 montserrat_size;
+    extern const hcpp::u8 dejavu_sans_zlib[];
+    extern const hcpp::u32 dejavu_sans_zlib_size;
+    extern const hcpp::u32 dejavu_sans_size;
+    extern const hcpp::u8 dejavu_sans_mono_zlib[];
+    extern const hcpp::u32 dejavu_sans_mono_zlib_size;
+    extern const hcpp::u32 dejavu_sans_mono_size;
+    extern const hcpp::u8 dejavu_serif_zlib[];
+    extern const hcpp::u32 dejavu_serif_zlib_size;
+    extern const hcpp::u32 dejavu_serif_size;
+
     namespace {
 
         constexpr hcpp::size_t ttf_buffer_cap = 1024 * 1024;
@@ -21,20 +36,6 @@ namespace hype::font {
             hcpp::u32 zlib_size;
             hcpp::u32 raw_size;
         };
-        // Symbol references into the generated ttf_data.cc.
-        extern const hcpp::u8 montserrat_zlib[];
-        extern const hcpp::u32 montserrat_zlib_size;
-        extern const hcpp::u32 montserrat_size;
-        extern const hcpp::u8 dejavu_sans_zlib[];
-        extern const hcpp::u32 dejavu_sans_zlib_size;
-        extern const hcpp::u32 dejavu_sans_size;
-        extern const hcpp::u8 dejavu_sans_mono_zlib[];
-        extern const hcpp::u32 dejavu_sans_mono_zlib_size;
-        extern const hcpp::u32 dejavu_sans_mono_size;
-        extern const hcpp::u8 dejavu_serif_zlib[];
-        extern const hcpp::u32 dejavu_serif_zlib_size;
-        extern const hcpp::u32 dejavu_serif_size;
-
         EmbeddedFont embedded_at(hcpp::u32 face) noexcept {
             switch (face) {
                 case FontDejaVuSans:
