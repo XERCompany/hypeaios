@@ -446,3 +446,9 @@ framing, key-id, session id) + ikev2 structural (rfc7296 header/payload
 framing) — both compile-clean with selftests. Bluetooth mesh network
 layer structural (pdu framing, addressing classes). hcpp/ml inference
 engine v1 (hxm format, dense layers, activations) — selftest green.
+
+
+## codec status update 2026-11-29
+- AAC encoder: FIXED — ffmpeg decodes clean, corr 0.989
+- SBC decoder: FIXED — corr 1.0 on ffmpeg frames
+- SBC encoder: analysis port remaining (roundtrip 0.695, x4 amplitude) — exact continuation recipe in session memory
