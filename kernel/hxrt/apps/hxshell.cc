@@ -409,7 +409,8 @@ namespace hype::hxrt {
             // (Montserrat) is proportional, which scattered glyphs across
             // the fixed cell grid. The active face is restored afterwards.
             const hcpp::u32 prev_face = hype::font::hypefont_active();
-            hype::font::hypefont_select(hype::font::FontMono);
+            hype::font::hypefont_select(
+                hype::font::hypefont_face_named("DejaVuSansMono"));
             if (!booted) {
                 shell_reset();
             }
