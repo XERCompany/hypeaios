@@ -288,6 +288,7 @@ namespace hype::vpn {
             st.recv_key[i] = static_cast<hcpp::u8>(0x30 + i);
         }
         st.local_index = 0x11223344;
+        st.remote_index = 0x11223344;  // loopback: peer echoes our index
         st.established = true;
         const char* payload = "wireguard transport roundtrip probe";
         hcpp::size_t plen = 0;
