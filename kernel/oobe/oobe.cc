@@ -37,7 +37,7 @@ namespace hype::oobe {
 
         const char* const languages[] = {
             "English", "Русский", "Deutsch", "Français", "Español",
-            "", "", "Português",
+            "Português", "", "",
         };
         constexpr hcpp::u32 lang_count = 8;
 

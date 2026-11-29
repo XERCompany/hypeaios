@@ -18,6 +18,7 @@
 #include "kernel/klog.h"
 #include "kernel/kvm/kvm.h"
 #include "kernel/memory/pmm.h"
+#include "kernel/memory/ramtier.h"
 #include "kernel/memory/vmm.h"
 #include "kernel/pci/pci.h"
 #include "kernel/rng/entropy.h"
@@ -50,6 +51,7 @@ namespace hype::runtime {
         bool memory_enter(void*) noexcept {
             if (boot_info_pointer == nullptr) return false;
             memory::pmm_initialize(*boot_info_pointer);
+            memory::ramtier_initialize();
             current.memory_initialized = memory::pmm_initialized();
             const hcpp::uintptr_t page = memory::pmm_allocate_page();
             current.memory_selftest = page != 0 && memory::pmm_free_page(page);
