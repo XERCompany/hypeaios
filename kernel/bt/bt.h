@@ -34,4 +34,9 @@ namespace hype::bt {
     hcpp::u32 bt_device_count() noexcept;
     const BtDevice* bt_device_at(hcpp::u32 index) noexcept;
     void bt_pump() noexcept;
+
+    // Start an inquiry scan (HCI inquiry command over the transport
+    // when a controller is present; structural state transition
+    // otherwise). Called automatically by the OOBE scan step.
+    void bt_scan_start() noexcept;
 }

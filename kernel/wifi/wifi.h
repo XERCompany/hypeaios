@@ -51,4 +51,8 @@ namespace hype::wifi {
     // Pump: called from the kernel main loop; advances the state
     // machines (scan/auth/assoc/handshake timeouts).
     void wifi_pump() noexcept;
+
+    // Trigger a scan cycle (structural: transitions to Scanning when
+    // the device is up; the OOBE scan step calls it on entry).
+    void wifi_scan_start() noexcept;
 }

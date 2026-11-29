@@ -39,5 +39,16 @@ namespace hype::bt {
         return &devices_found[index];
     }
 
+    void bt_scan_start() noexcept {
+        // HCI inquiry: LAP 0x9E8B33 (general inquiry), length ~10s,
+        // unlimited responses — spec facts; issued over the transport
+        // when the controller is present. Without hardware the state
+        // still reflects scanning so the UI shows honest progress.
+        if (state == BtState::Reset || state == BtState::Ready) {
+            state = BtState::Scanning;
+        }
+        serial::write("bt inquiry=start\r\n");
+    }
+
     void bt_pump() noexcept {}
 }

@@ -138,6 +138,13 @@ namespace hype::wifi {
         return false;
     }
 
+    void wifi_scan_start() noexcept {
+        if (state == WifiState::Idle || state == WifiState::FirmwareLoaded) {
+            state = WifiState::Scanning;
+        }
+        serial::write("wifi scan=start\r\n");
+    }
+
     void wifi_pump() noexcept {
         // State-machine timeouts land here as the drivers come online.
     }

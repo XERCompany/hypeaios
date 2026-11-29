@@ -207,8 +207,14 @@ namespace hype::oobe {
                     has_list = true;
                     break;
                 case WStep::BtScan:
+                    scanning = true;
+                    bt::bt_scan_start();
+                    scan_refresh();
+                    has_list = true;
+                    break;
                 case WStep::WifiScan:
                     scanning = true;
+                    wifi::wifi_scan_start();
                     scan_refresh();
                     has_list = true;
                     break;
