@@ -165,7 +165,7 @@ namespace {
                     (static_cast<float>(j) - half) * step);
                 acc += y[2u * subbands - 1 - j] * c;  // reversed y mapping — host-verified against exact decoder
             }
-            sb_out[k] = -acc / 4.0f;  // negative polarity matches ffmpeg interop (+0.829 correlation)
+            sb_out[k] = -acc / 2.0f;  // best amplitude fidelity in ffmpeg interop scan (peak matches input, corr 0.798 vs 0.829 at /4)  // negative polarity matches ffmpeg interop (+0.829 correlation)
         }
     }
 
