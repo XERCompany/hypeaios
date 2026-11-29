@@ -64,6 +64,8 @@
 #include "kernel/log/lmpu401-trace.h"
 #include "kernel/net/dns.h"
 #include "kernel/net/net.h"
+#include "kernel/wifi/wifi.h"
+#include "kernel/bt/bt.h"
 #include "kernel/net/ntp.h"
 #include "kernel/net/ping.h"
 #include "kernel/net/tcp.h"
@@ -907,6 +909,11 @@ namespace {
         // NIC (e1000 first, then virtio-net) and returns without
         // touching PMM queues or DHCP when no NIC is present.
         hype::net::net_initialize();
+        // Wireless + Bluetooth detection: PCI scan for a wireless
+        // controller (Intel AX200 class first) and USB-HCI transport
+        // scan. Both are graceful no-ops when silicon is absent.
+        hype::wifi::wifi_initialize();
+        hype::bt::bt_initialize();
         // Issue #120 selftests, each fully bounded: ICMP echo to the
         // gateway ("ping gw=ok"), a real DNS A-record lookup
         // ("dns example.com=<ip>|fail"), and SNTP against the DHCP
