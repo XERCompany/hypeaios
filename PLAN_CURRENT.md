@@ -143,3 +143,114 @@ AVS2/AVS3 GB/T 33475 GY/T 299/363/368, HDR Vivid GY/T 358 — документи
 7. WavPack/Musepack/TTA/SHN lossless семья
 8. Codec2/SILK-via-Opus речевая линия
 9. CalDAV поверх TLS когда будет X.509
+
+---
+
+# Волна 2 — рендеринг / цвет / компьютерное зрение / WiFi (2026-11-29)
+
+Выдержки: docs/research-notes-harvest.md (волна 2). learnopengl.com —
+структура modern OpenGL пайплайна как учебный референс для GPU-волны.
+
+## 9. Рендеринг (kernel/xdp, kernel/gfx, будущий GPU-стек)
+
+Источник: Rendering (computer graphics) + learnopengl.com.
+- Rendering: процесс генерации изображения из модели; real-time vs
+  offline; scanline/rasterization — доминирующий real-time метод,
+  ray tracing для качества. Пайплайн: vertex processing → rasterization
+  → fragment/pixel shading → blending/output merger
+- learnopengl темы-ориентиры: transformations (матрицы модель/вид/
+  проекция), lighting (Phong/PBR), текстурирование, framebuffer
+  operations, постобработка. Без сторонних библиотек — реализуем
+  software rasterizer и в перспективе GPU backend
+- План: software triangle rasterizer в kernel/gfx (z-buffer,
+  перспективно-корректное текстурирование), математика mat4/vec/quaternion
+  в hcpp, потом аппаратный ускоритель через virtio-gpu/драйверы
+
+## 10. Цветовые пространства (hcpp/display + kernel/display)
+
+Источники: Color, Lists of colors, ICC profile, полная навигация CIE/
+RGB/YUV/PCM-линии. У нас уже есть hcpp/display/color_space.cc + hdr.cc
+— расширять там.
+
+CIE-линия (измерение цвета):
+- CIE XYZ 1931 — фундамент: color matching functions, всё остальное
+  через матричные трансформации; xy chromaticity diagram
+- CIE 1960 UCS uv, 1964 U*V*W* uniform space — исторические uniform
+- CIELAB (1976) — L*a*b* perceptually uniform, delta-E для различий;
+  CIELUV — аналог с u'v'
+- CAM (color appearance models): CIECAM02/CAM16/iCAM — цвет с учётом
+  условий просмотра (HDR-тонмаппинг и цветокоррекция дисплея)
+
+RGB-пространства (исправление gamma/матрицы):
+- sRGB — стандарт дисплеев/веба, gamma ~2.2 piecewise transfer
+- Adobe RGB, Wide-gamut RGB, ProPhoto (фото), scRGB (linear extended),
+  DCI-P3 (кино/HDR дисплеи, Apple)
+- Rec.601/709/2020/2100 — видео-стандарты; Rec.2100 = HDR с PQ/HLG
+  transfer functions (у нас hdr.cc уже трогает это)
+- rg chromaticity — нормализованные координаты без яркости
+
+YUV-линия (видео):
+- YUV/YDbDr/YIQ — PAL/SECAM/NTSC аналоговые; YCbCr — цифровое видео
+  (JPEG/MPEG везде), ICtCp для HDR (Rec.2100), xvYCC extended gamut,
+  YCoCg — simple reversible transform; YPbPr component analog
+- Chroma subsampling 4:2:0/4:2:2/4:4:4 — для видео-декодеров kernel/video
+
+Прочие модели:
+- CMYK/CcMmYK/Hexachrome — печать; HSL/HSV/HWB — UI color pickers
+  (для нашего тулкита!); HCL/Oklab — перцептуально равномерные
+  (Oklab — современный, идеален для градиентов в cyberpunk-теме!)
+- LMS — cone response, основа CAM/vision research; TSL/YJK — кожа/видео
+
+Системы/стандарты цвета:
+- ICC profile — международный формат цветовых профилей: теги, PCS
+  (profile connection space XYZ/LAB), LUT-трансформации; парсер ICC
+  нужен для цветового менеджмента дисплея — cmm engine в hcpp/display
+- Munsell/NCS/Ostwald — художественные системы, Pantone/RAL/DIC/HKS/
+  Federal 595 — промышленные стандарты, ACES — кино workflow
+- Colour Index / list of dyes — физические красители (справочно)
+
+План цвета: color-convert engine с матрицами XYZ↔RGB для всех главных
+пространств, gamma transfer functions (sRGB/PQ/HLG/linear), CIELAB/Oklab
+для UI-градиентов и темы, ICC-парсер для мониторных профилей из EDID.
+
+## 11. Компьютерное зрение (будущий kernel/vision или hcpp/cv)
+
+Источники: Computer vision + категория, Noise reduction in images,
+Medical image computing, Activity recognition.
+- CV ядро: image acquisition → pre-processing (noise reduction:
+  gaussian/median/bilateral/NLM фильтры) → features (edges Canny/Sobel,
+  corners Harris, SIFT/ORB descriptors) → recognition
+- Medical imaging: DICOM-формат, сегментация, регистрация — специфичная
+  область, документировать как long-tail
+- Activity recognition: temporal analysis видеопотоков — ML-линия
+- CCTV-камеры: ONVIF/RTSP протоколы для IP-камер — сетевой клиент когда
+  будет TCP/UDP стек полный (RTSP поверх TCP, RTP поверх UDP)
+- План: базовые фильтры изображений в hcpp/cv (у нас декодеры jpeg/png
+  уже есть — примитивы сглаживания/edges как первый шаг), RTSP клиент
+  в kernel/net когда HTTP/TLS готов
+
+## 12. WiFi линия (kernel/wifi — дополнение к уже построенному)
+
+Источники: IEEE 802.11, Wireless network, Wi-Fi, Wi-Fi 7, Wi-Fi 8, TDLS.
+- IEEE 802.11 семейство: a/b/g/n/ac/ax/be — эволюция PHY; MAC общий:
+  CSMA/CA, RTS/CTS, ACK, fragmentation, power save. Наш mac80211.cc
+  уже имеет frame codec — расширять
+- Wi-Fi 7 (802.11be): 320MHz каналы, 4096-QAM, MLO multi-link operation
+  — ключевая фича, latency-focused; Wi-Fi 8 (802.11bn): reliability
+  focus, разработка идёт
+- TDLS — tunneled direct link setup: peer-to-peer поверх инфраструктуры
+  без прохождения через AP — прямые линки станций
+- Wireless network: топологии infrastructure/ad-hoc/mesh (802.11s!),
+  security WPA2/WPA3 evolution (WPA3: SAE handshake вместо PSK 4-way —
+  наш следующий шаг после WPA2)
+- План: дополнить mac80211 — WPA3-SAE (dragonfly handshake, ECC groups),
+  управление мощностью, roaming; silicon драйвер Intel AX200/AX210 как
+  раньше планировалось; 802.11s mesh как long-term
+
+## Обновлённый порядок (добавка к п.1-9)
+
+10. Oklab/CIELAB в UI-тему + ICC-парсер (быстрые красивые победы)
+11. Software rasterizer mat4/triangle/z-buffer в kernel/gfx
+12. WPA3-SAE в kernel/wifi
+13. Базовые cv-фильтры (gauss/median/sobel) в hcpp/cv
+14. RTSP/ONVIF клиент после TLS+X.509

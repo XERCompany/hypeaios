@@ -561,3 +561,368 @@ A new, improved version of the Wayback Machine, with an updated interface and a 
 
 Links: Wayback Machine (Peabody's Improbable History), Internet as a source of prior art, Scientology and the Internet, Anna's Archive, Archive.today, Heritrix, Library Genesis, Link rot, Time capsule, Z-Library, 501(c)(3) organization, AI, Ad server, Alexa Internet, Alfred P. Sloan Foundation, Alison Macrina, Archive Team, Arctic World Archive, Ars Technica, BBC, Bibliotheca Alexandrina, Billion, Biodiversity Heritage Library, Breach of contract, Brewster Kahle, Bruce Gilliat, CSS, Cache (computing), CanLII, Canadian Libraries (collection)
 
+
+# Wave 2 — rendering/color/vision/wifi (2026-11-29)
+
+## Rendering (computer graphics)
+
+Rendering is the process of generating an image from input data such as 3D models. The word "rendering" (in one of its senses) originally meant the task performed by an artist when depicting a real or imaginary thing (the finished artwork is also called a "rendering"). Today, to "render" commonly means to use a computer to generate an image from a precise specification, often created by an artist (or multiple artists) via interactive 3D modeling software. Types of images rendered include both still images and frames for films and video games.
+In a computer graphics context, in standard usage, the word "rendering" by itself means rendering 3D scenes, but it is sometimes used with a broader meaning. A modifier such as "2D" or "3D" is used when there is potential ambiguity (e.g. 3D rendering).
+A software application or component that performs rendering is called a rendering engine, render engine, rendering system, graphics engine, or simply a renderer.
+A distinction is made between real-time rendering, in which images are generated and displayed immediately (ideally fast enough to give the impression of motion or animation), and offline rendering (sometimes called pre-rendering) in which images or film frames, are generated for later viewing. Offline rendering can use a slower and higher-quality renderer. Interactive applications such as games must primarily use real-time rendering, although they may incorporate pre-rendered content.
+Rendering produces images of scenes or objects defined using coordinates in 3D space, seen from a particular viewpoint. It uses knowledge and ideas from optics, the study of visual perception, mathematics, and software engineering, and it has applications such as video games, simulators, visual effects for films and television, design visualization, and medical diagnosis. Realistic rendering requires modeling the propagation of light in an environment, e.g. by applying the rendering equation.
+Real-time rendering uses high-performance rasterization algorithms that process a list of shapes and determine which pixels are covered by each shape. When more realism is required (e.g. for architectural visualization or visual effects) slower pixel-by-pixel algorithms such as ray tracing are used instead. (Ray tracing can also be used selectively during rasterized rendering to improve the realism of lighting and reflections.) A type of ray tracing called path tracing is currently the most common technique for photorealistic rendering. Path tracing is also popular for generating high-quality non-photorealistic images, such as frames for 3D animated films. Both rasterization and ray tracing can be sped up ("accelerated") by specially designed microprocessors called GPUs.
+Rasterization algorithms are also used to produce images containing only 2D shapes such as polygons and text. This type of rendering is sometimes called 2D rendering, and its applications include digital illustration, graphic design, 2D animation, desktop publishin
+
+Links: Renders (surname), Text-to-image model, Browser engine, Rasterization, Ray tracing (graphics), Path tracing, Vector graphics, Compositing, Ray casting, Radiosity (computer graphics), Graphics processing unit, 3D rendering, 2.5D, 2D computer graphics, 3D computer graphics, 3D model, 3D modeling, 3D projection, A-buffer, ACM Computing Classification System, API, Aaron Koblin, Absorption cross section, Ade Olufeko, Adolphe Quetelet
+
+## Lists of colors
+
+The following are lists of colors;
+
+List of colors: A–F
+List of colors: G–M
+List of colors: N–Z
+List of colors (alphabetical)
+List of colors by shade
+List of color palettes
+List of Crayola crayon colors
+List of RAL colours
+List of X11 color names
+
+
+== See also ==
+Index of color-related articles
+List of dyes
+Web colors
+
+Links: Shades of red, Shades of yellow, Shades of green, Shades of cyan, Shades of blue, Shades of magenta, Shades of orange, Shades of chartreuse, Spring green, Shades of azure, Shades of violet, Shades of rose, Shades of brown, Shades of purple, Shades of pink, Shades of white, Shades of gray, Shades of black, Achromatopsia, Additive color, Afterimage, Analogous colors, Animal coloration, Black, Black-and-white dualism
+
+## Color
+
+Color (or colour in Commonwealth English) is the visual perception produced by the activation of the different types of cone cells in the eye caused by light. Though color is not an inherent property of matter, color perception is related to an object's light absorption, emission, reflection and transmission. For most humans, visible wavelengths of light are the ones perceived in the visible light spectrum, with three types of cone cells (trichromacy). Other animals may have a different number of cone cell types or have eyes sensitive to different wavelengths, such as bees that can distinguish ultraviolet, and thus have a different color sensitivity range. Animal perception of color originates from different light wavelength or spectral sensitivity in cone cell types, which is then processed by the brain.
+Colors have perceived properties such as hue, colorfulness, and lightness. Colors can also be additively mixed (mixing light) or subtractively mixed (mixing pigments). If one color is mixed in the right proportions, because of metamerism, they may look the same as another stimulus with a different reflection or emission spectrum. For convenience, colors can be organized in a color space, which when being abstracted as a mathematical color model can assign each region of color with a corresponding set of numbers. Thus, color spaces are an essential tool for color reproduction in print, photography, computer monitors, and television. Some of the most well-known color models and color spaces are RGB, CMYK, HSL/HSV, CIE Lab, and YCbCr/YUV.
+Because the perception of color is an important aspect of human life, different colors have been associated with emotions, activity, and nationality. Names of color regions in different cultures can have different, sometimes overlapping areas. In visual arts, color theory is used to govern the use of colors in an aesthetically pleasing and harmonious way. The theory of color includes the color complements; color balance; and classification of primary colors, secondary colors, and tertiary colors. The study of colors in general is called color science.
+
+
+== Physical properties ==
+
+Electromagnetic radiation is characterized by its wavelength (or frequency) and its intensity. When the wavelength is within the visible spectrum (the range of wavelengths humans can perceive, approximately from 390 nm to 700 nm), it is known as "visible light".
+Most light sources emit light at many different wavelengths; a source's spectrum is a distribution giving its intensity at each wavelength. Although the spectrum of light arriving at the eye from a given direction determines the color sensation in that direction, there are many more possible spectral combinations than color sensations. In fact, one may formally define a color as a class of spectra that give rise to the same color sensation, although such classes would vary widely among different animal species, and to a lesser extent among individuals within the same species. In e
+
+Links: Shades of red, Shades of yellow, Shades of green, Shades of cyan, Shades of blue, Shades of magenta, Shades of orange, Shades of chartreuse, Spring green, Shades of azure, Shades of violet, Shades of rose, Shades of brown, Shades of purple, Shades of pink, Shades of white, Shades of gray, Shades of black, Color (disambiguation), Colorful (disambiguation), Color reproduction, Color term, Color theory, Spectral color, Color vision
+
+## ICC profile
+
+In color management, an ICC profile is a set of data that characterizes a color input or output device, or a color space, according to standards promulgated by the International Color Consortium (ICC). Profiles describe the color attributes of a particular device or viewing requirement by defining a mapping between the device source or target color space and a profile connection space (PCS). This PCS is either CIELAB (L*a*b*) or CIEXYZ. Mappings may be specified using tables, to which interpolation is applied, or through a series of parameters for transformations.
+Every device that captures or displays color can be profiled. Some manufacturers provide profiles for their products, and there are several products that allow an end-user to generate their own color profiles, typically through the use of a tristimulus colorimeter or a spectrophotometer (sometimes called a spectrocolorimeter).
+The ICC defines the format precisely but does not define algorithms or processing details. This means there is room for variation between different applications and systems that work with ICC profiles. Two main generations are used: the legacy ICCv2 and the December 2001 ICCv4. The current version of the format specification (ICC.1) is 4.4.
+ICC has also published a preliminary specification for iccMAX (ICC.2) or ICCv5, a next-generation color management architecture with significantly expanded functionality and a choice of colorimetric, spectral or material connection space.
+
+
+== Details ==
+
+To see how this works in practice, suppose we have a particular RGB and CMYK color space, and want to convert from this RGB to that CMYK. The first step is to obtain the two ICC profiles concerned. To perform the conversion, each RGB triplet is first converted to the Profile connection space (PCS) using the RGB profile. If necessary the PCS is converted between CIELAB and CIEXYZ, a well defined transformation. Then the PCS is converted to the four values of C, M, Y, K required using the second profile.
+So a profile is essentially a pair of mappings; one from a color space to the PCS and a second from the PCS to the color space. A mapping might be implemented using tables of color values to be interpolated or be implemented using a series of mathematical formulae.
+A profile might define several mappings, according to rendering intent. These mappings allow a choice between closest possible color matching, and remapping the entire color range to allow for different gamuts.
+The reference illuminant of the Profile connection space (PCS) is a 16-bit fractional approximation of D50; its white point is XYZ=(0.9642, 1.000, 0.8249). Different source/destination white points are adapted using the Bradford transformation.
+Another kind of profile is the device link profile. Instead of mapping between a device color space and a PCS, it maps between two specific device spaces. While this is less flexible, it allows for a more accurate or purposeful conversion of color between devices. For ex
+
+Links: International Color Consortium, Color management, Color space, Lab color space, CIE 1931 color space, Tristimulus colorimeter, RGB, CMYK, Gamut, Standard illuminant, White point, Chromatic adaptation, LMS color space, JPEG, TIFF, PDF, Specifications for Web Offset Publications, CMYK color model, List of color spaces and their uses, Color model, Color appearance model, CIECAM02, ICAM (color appearance model), CAM16, CIECAM16
+
+## List of dyes
+
+This is a list of dyes with Colour Index International generic names and numbers and CAS Registry numbers.
+
+
+== List ==
+
+Note
+
+Synonyms should be treated with caution because they are often used inconsistently, see discussion page and external link [1]
+
+
+== See also ==
+Glossary of dyeing terms
+
+
+== Sources ==
+BDH laboratory chemicals & biochemicals catalogue 1983
+Important Early Synthetic Dyes 1991 Smithsonian Institution
+
+
+== External links ==
+Stainsfile dye index
+World Dye Variety
+Hazardous substances used in textile dyeing
+
+Links: 1,2,4-Trihydroxyanthraquinone, 1,3-Dihydroxyanthraquinone, 1,4-Diamino-2,3-dihydroanthraquinone, 1,4-Dihydroxyanthraquinone, 2-Naphthol, 4,4'-Thiodianiline, 6-Carboxyfluorescein, Acid Blue 25, Acid Orange 7, Acid Red 13, Acid dye, Acid fuchsin, Acid orange 19, Acid orange 20, Acid orange 5, Acid red 88, Acridine, Acridine orange, Acriflavine, Alcian Blue, Alcian yellow, Alizarin, Alizarin Red S, Alizarin yellow R, Alkannin
+
+## Computer vision
+
+Computer vision tasks include methods for acquiring, processing, analyzing, and understanding digital images, and extraction of high-dimensional data from the real world in order to produce numerical or symbolic information, e.g. in the form of decisions. "Understanding" in this context signifies the transformation of visual images into descriptions of the world that make sense to thought processes and can elicit appropriate action. This image understanding can be seen as the disentangling of symbolic information from image data using models constructed with the aid of geometry, physics, statistics, and learning theory.
+The scientific discipline of computer vision is concerned with the theory behind artificial systems that extract information from images. Image data can take many forms, such as video sequences, views from multiple cameras, multi-dimensional data from a 3D scanner, 3D point clouds from LiDaR sensors, or medical scanning devices. The technological discipline of computer vision seeks to apply its theories and models to the construction of computer vision systems.
+Subdisciplines of computer vision include scene reconstruction, object detection, event detection, activity recognition, video tracking, object recognition, 3D pose estimation, learning, indexing, motion estimation, visual servoing, 3D scene modeling, and image restoration.
+
+
+== Definition ==
+Computer vision is an interdisciplinary field that deals with how computers can be made to gain high-level understanding from digital images or videos. From the perspective of engineering, it seeks to automate tasks that the human visual system can do. "Computer vision is concerned with the automatic extraction, analysis, and understanding of useful information from a single image or a sequence of images. It involves the development of a theoretical and algorithmic basis to achieve automatic visual understanding." As a scientific discipline, computer vision is concerned with the theory behind artificial systems that extract information from images. The image data can take many forms, such as video sequences, views from multiple cameras, or multi-dimensional data from a medical scanner. As a technological discipline, computer vision seeks to apply its theories and models for the construction of computer vision systems. Machine vision refers to a systems engineering discipline, especially in the context of factory automation. In more recent times, the terms computer vision and machine vision have converged to a greater degree.
+
+
+== History ==
+In the late 1960s, computer vision began at universities that were pioneering artificial intelligence. It was meant to mimic the human visual system as a stepping stone to endowing robots with intelligent behavior. In 1966, it was believed that this could be achieved through an undergraduate summer project, by attaching a camera to a computer and having it "describe what it saw".
+What distinguished computer vision from the prevalent field of digital
+
+Links: Visual computing, 15.ai, 2026 cyberattacks by rogue OpenAI agents, 2D to 3D conversion, 3D model, 3D modeling, 3D object recognition, 3D pose estimation, 3D reconstruction, 3D reconstruction from multiple images, 3D scanning, 4D reconstruction, ACT-R, AI-assisted software development, AI-generated violent extremist content, AI-induced psychosis, AI agent, AI alignment, AI anthropomorphism, AI art, AI boom, AI bubble, AI build-out financing, AI data center, AI effect
+
+## Noise reduction
+
+Noise reduction is the process of removing noise from a signal. Noise reduction techniques exist for audio and images. Noise reduction algorithms may distort the signal to some degree. Noise rejection is the ability of a circuit to isolate an undesired signal component from the desired signal component, as with common-mode rejection ratio.
+All signal processing devices, both analog and digital, have traits that make them susceptible to noise. Noise can be random with an even frequency distribution (white noise), or frequency-dependent noise introduced by a device's mechanism or signal processing algorithms.
+In electronic systems, a major type of noise is hiss created by random electron motion due to thermal agitation. These agitated electrons rapidly add and subtract from the output signal and thus create detectable noise.
+In the case of photographic film and magnetic tape, noise (both visible and audible) is introduced due to the grain structure of the medium. In photographic film, the size of the grains in the film determines the film's sensitivity; more sensitive film has larger-sized grains. In magnetic tape, the larger the grains of the magnetic particles (usually ferric oxide or magnetite), the more prone the medium is to noise. To compensate for this, larger areas of film or magnetic tape may be used to lower the noise to an acceptable level.
+
+
+== In general ==
+Noise reduction algorithms tend to alter signals to a greater or lesser degree. The local signal-and-noise orthogonalization algorithm can be used to avoid changes to the signals.
+
+
+== In seismic exploration ==
+Boosting signals in seismic data is especially crucial for seismic imaging, inversion, and interpretation, thereby improving the accuracy in oil& gas, mineral, and other resources exploration. The useful signal that is smeared in the ambient noise (often characterized by random noise and coherent noise) is often neglected and thus may cause fake discontinuity of seismic events and artifacts in the final migrated image. Enhancing the useful signal while preserving edge properties of the seismic profiles by attenuating random noise can help reduce interpretation difficulties and misleading risks for resources exploration.
+
+
+== In audio ==
+
+Tape hiss is a performance-limiting issue in analog tape recording. This is related to the particle size and texture used in the magnetic emulsion that is sprayed on the recording media, and also to the relative tape velocity across the tape heads.
+Four types of noise reduction exist: single-ended pre-recording, single-ended hiss reduction, single-ended surface noise reduction, and codec or dual-ended systems. Single-ended pre-recording systems (such as Dolby HX Pro) work to affect the recording medium at the time of recording. Single-ended hiss reduction systems (such as DNL or DNR) work to reduce noise as it occurs, including both before and after the recording process, as well as for live broadcast applications. Single-ended surface noise 
+
+Links: Soundproofing, Noise control, Telcom c4, Non-local means, Block-matching and 3D filtering, Shrinkage Fields (image restoration), AEG-Telefunken, Academic Press, Acoustic quieting, Acoustics, Active noise control, Additive white Gaussian noise, Algorithm, Analog electronics, Analog tape recording, Anisotropic diffusion, ArXiv (identifier), Architectural acoustics, Atmospheric noise, Audacity (audio editor), Audio (magazine), Audio editing software, Autoencoder, Automatic Noise Reduction System, Background noise
+
+## Medical image computing
+
+Medical image computing (MIC) is the use of computational and mathematical methods for solving problems pertaining to medical images and their use for biomedical research and clinical care. It is an interdisciplinary field at the intersection of computer science, information engineering, electrical engineering, physics, mathematics and medicine.
+The main goal of MIC is to extract clinically relevant information or knowledge from medical images. While closely related to the field of medical imaging, MIC focuses on the computational analysis of the images, not their acquisition. The methods can be grouped into several broad categories: image segmentation, image registration, image-based physiological modeling, and others.
+
+
+== Data forms ==
+Medical image computing typically operates on uniformly sampled data with regular x-y-z spatial spacing (images in 2D and volumes in 3D, generically referred to as images). At each sample point, data is commonly represented in integral form such as signed and unsigned short (16-bit), although forms from unsigned char (8-bit) to 32-bit float are not uncommon. The particular meaning of the data at the sample point depends on modality: for example a CT acquisition collects radiodensity values, while an MRI acquisition may collect T1 or T2-weighted images. Longitudinal, time-varying acquisitions may or may not acquire images with regular time steps. Fan-like images due to modalities such as curved-array ultrasound are also common and require different representational and algorithmic techniques to process. Other data forms include sheared images due to gantry tilt during acquisition; and unstructured meshes, such as hexahedral and tetrahedral forms, which are used in advanced biomechanical analysis (e.g., tissue deformation, vascular transport, bone implants).
+
+
+== Segmentation ==
+
+Segmentation is the process of partitioning an image into different meaningful segments. In medical imaging, these segments often correspond to different tissue classes, organs, pathologies, or other biologically relevant structures. Medical image segmentation is made difficult by low contrast, noise, and other imaging ambiguities. Although there are many computer vision techniques for image segmentation, some have been adapted specifically for medical image computing. Below is a sampling of techniques within this field; the implementation relies on the expertise that clinicians can provide.
+
+Atlas-based segmentation: For many applications, a clinical expert can manually label several images; segmenting unseen images is a matter of extrapolating from these manually labeled training images. Methods of this style are typically referred to as atlas-based segmentation methods. Parametric atlas methods typically combine these training images into a single atlas image, while nonparametric atlas methods typically use all of the training images separately. Atlas-based methods usually require the use of image registration in order to align the atl
+
+## Wireless network
+
+A wireless network is a computer network that uses wireless data connections between network nodes. Wireless networking allows homes, telecommunications networks, and business installations to avoid the costly process of introducing cables into a building, or as a connection between various equipment locations. This data is also invisible to the human eye. Admin telecommunications networks are generally implemented and administered using radio communication. This implementation takes place at the physical level (layer) of the OSI model network structure.
+Examples of wireless networks include cell phone networks, wireless local area networks (WLANs), wireless sensor networks, satellite communication networks, Bluetooth, and terrestrial microwave networks.
+
+
+== History ==
+
+
+=== Wireless networks ===
+The first professional wireless network was developed under the brand ALOHAnet in 1969 at the University of Hawaii and became operational in June 1971. The first commercial wireless network was the WaveLAN product family, developed by NCR in 1986.
+
+1973 – Ethernet 802.3
+1991 – 2G cell phone network
+June 1997 – 802.11 "Wi-Fi" protocol first release
+1999 – 803.11 VoIP integration
+
+
+=== Underlying technology ===
+
+Advances in MOSFET (MOS transistor) wireless technology enabled the development of digital wireless networks. The wide adoption of RF CMOS (radio frequency CMOS), power MOSFET and LDMOS (lateral diffused MOS) devices led to the development and proliferation of digital wireless networks by the 1990s, with further advances in MOSFET technology leading to increasing bandwidth in the 2000s (Edholm's law). Most of the essential elements of wireless networks are built from MOSFETs, including the mobile transceivers, base station modules, routers, RF power amplifiers, telecommunication circuits, RF circuits, and radio transceivers, in networks such as 2G, 3G, and 4G.
+
+
+== Wireless links ==
+
+Terrestrial microwave – Terrestrial microwave communication uses Earth-based transmitters and receivers resembling satellite dishes. Terrestrial microwaves are in the low gigahertz range, which limits all communications to line-of-sight. Relay stations are spaced approximately 48 km (30 mi) apart.
+Communications satellites – Satellites communicate via microwave radio waves, which are not deflected by the Earth's atmosphere. The satellites are stationed in space, typically in geosynchronous orbit 35,400 km (22,000 mi) above the equator. These Earth-orbiting systems are capable of receiving and relaying voice, data, and TV signals.
+Cellular and PCS systems use several radio communications technologies. The systems divide the region covered into multiple geographic areas. Each area has a low-power transmitter or radio relay antenna device to relay calls from one area to the next area.
+Radio and spread spectrum technologies – Wireless local area networks use a high-frequency radio technology similar to digital cellular and a low-frequency radio technology. Wireless LANs u
+
+Links: Radio network, Wireless revolution, Cellular network, Channel capacity, Wireless electronic devices and health, 2G, 3G, 4G, 5G, 802.11, ALOHAnet, ARPANET, Absorption (electromagnetic radiation), Alexander Graham Bell, Alexander Stepanovich Popov, Alfred Vail, Almon Brown Strowger, Amos Dolbear, Antonio Meucci, Associativity-Based Routing, Atmosphere, Audio coding format, B. Jayant Baliga, BITNET, Backhaul (telecommunications)
+
+## Wi-Fi 8
+
+IEEE 802.11bn, dubbed Ultra High Reliability (UHR), is an upcoming IEEE 802.11 wireless networking standard. It is also designated Wi-Fi 8 by the Wi-Fi Alliance. As its designation suggests, 802.11bn aims to improve the reliability of wireless communications rather than primarily increasing data rates. The standard is projected to be finalized in May 2028.
+
+
+== Background ==
+The IEEE 802.11bn Ultra High Reliability study group was established in 2021 to address the need for more reliable wireless communications in increasingly dense and interference-prone environments. Unlike previous Wi-Fi generations that focused primarily on increasing peak data rates, Wi-Fi 8 represents a shift toward improving effective throughput and reducing latency in real-world conditions.
+The development recognizes that while theoretical peak throughput of modern Wi-Fi often exceeds application requirements, users frequently experience intermittent connectivity issues due to environmental factors, interference, and protocol overhead in dense deployment scenarios.
+
+
+== Technical specifications ==
+802.11bn maintains the same frequency bands as Wi-Fi 7: 2.4 GHz, 5 GHz, and 6 GHz. The maximum channel bandwidth remains at 320 MHz, and it continues to support 4096-QAM modulation and up to 8 spatial streams. The theoretical maximum data rate is expected to remain at approximately 23 Gbps, the same as Wi-Fi 7.
+
+
+=== Wi-Fi 8 requirements ===
+The 802.11bn standard (Wi-Fi 8) defines ultra-high reliability capability for both isolated basic service sets (BSSs) and overlapping BSSs.
+Specifically, compared to Wi-Fi 7, Wi-Fi 8 targets to:
+
+increase throughput by 25% at a given signal-to-interference-and-noise ratio compared to Wi-Fi 7
+reduce latency by 25% for the 95th percentile of the latency distribution
+decrease MAC protocol data unit (MPDU) loss by 25%, especially for transitions between BSSs
+Additionally, the 802.11bn standard aims to enhance power save for access points (including mobile ones) and improve peer-to-peer operation.
+
+
+== Rate Sets ==
+
+
+== Key features ==
+
+
+=== Multi-AP coordination ===
+Wi-Fi 8 introduces enhanced coordination between multiple access points (i.e., BSSs).
+Many Multi-AP schemes have been discussed during the development of 802.11be but were postponed due to specification complexity, so 802.11bn continues this direction. In short, Multi-AP leverages the classical Wi-Fi mechanisms, e.g., Restricted Target Wake Time, Spatial Reuse, Beamforming, and others, by strengthening them thanks to enabling their cooperative work across multiple BSSs. Correspondingly, 802.11bn introduces multiple schemes, each varying with targets, efficiency, complexity, and overhead:
+
+Coordinated R-TWT (Co-RTWT)
+Coordinated Spatial Reuse (Co-SR)
+Coordinated Beamforming (Co-BF)
+Coordinated Time Division Multiple Access (Co-TDMA)
+Coordinated Channel Recommendation (Co-CR)
+These Multi-AP schemes allow access points to manage interference more effectively while sharing spectrum resou
+
+## Natural Color System
+
+The Natural Colour System (NCS) is a proprietary perceptual color model. It is based on the color opponency hypothesis of color vision, first proposed by German physiologist Ewald Hering. The current version of the NCS was developed by the Swedish Colour Centre Foundation, from 1964 onwards. The research team consisted of Anders Hård, Lars Sivik and Gunnar Tonnquist, who in 1997 received the AIC Judd award for their work. The system is based entirely on the phenomenology of human perception as opposed to color mixing. It is illustrated by a color atlas, marketed by NCS Colour AB in Stockholm.
+
+
+== Definition ==
+The NCS states that there are six elementary color percepts of human vision—which might coincide with the psychological primaries—as proposed by the hypothesis of color opponency: white, black, red, yellow, green, and blue. The last four are also called unique hues. In the NCS all six are defined as elementary colors, irreducible qualia, each of which would be impossible to define in terms of the other elementary colors. All other experienced colors are considered composite perceptions, i.e. experiences that can be defined in terms of similarity to the six elementary colors. E.g., a saturated pink would be fully defined by its visual similarity to red, blue, black and white.
+Colors in the NCS are defined by three values, expressed in percentages, specifying the degree of blackness (s, = relative visual similarity to the black elementary color), chromaticness (c, = relative visual similarity to the "strongest", most saturated, color in that hue triangle), and hue (Φ, = relative similarity to one or two of the chromatic elementary colors red, yellow, green and blue, expressed in at most two percentages). This means that a color can be expressed as either Y (yellow), YR (yellow with a red component), R (red), RB (red with a blue component), B (blue), etc. No hue is considered to have visual similarity to both hues of an opponent pair; i.e., there is no "redgreen" or "yellowblue". The blackness and the chromaticness together add up to less than or equal to 100%. The remainder from 100%, if any, gives the amount of whiteness (w). Achromatic colors, i.e., colors that lack chromatic contents (ranging from black, to grey and finally white), have their hue component replaced with a capital "N"; for example,   "NCS S 9000-N" (a more or less complete black). NCS color notations are sometimes prepended by a capital "S", which denotes that the current version of the NCS color standard was used to specify the color.
+In summary, the NCS color notation for   S 2030-Y90R (light, pinkish red) is described as follows.
+
+S||NCS 1950Standard20||s 30||c⏟nuanceiY 90||ϕ R⏟hue
+with
+
+w=100−c−s=100−30−20=50
+
+
+=== Saturation and lightness ===
+In addition to the above values s (blackness), w (whiteness), c (chromaticness) and Φ (hue), the NCS system can also describe the two perceptual quantities saturation and lightness. NCS saturation (m) refers to a color's relation
+
+Links: Academy Color Encoding System, Achromatic colors, Additive color, Adobe RGB color space, Bipolar cell, Black, Blue, Brain, CAM16, CIECAM02, CIECAM16, CIELAB color space, CIELUV, CIE 1931 color space, CIE 1960 color space, CIE 1964 color space, CMYK color model, CcMmYK color model, Chromaticity, Color, ColorADD, Color appearance model, Color chart, Color circle, Color mixing
+
+## Ostwald color system
+
+In colorimetry, the Ostwald color system is a color space that was invented by the Baltic German chemist Wilhelm Ostwald. Associated with The Color Harmony Manual, it comprises a set of paint chips representing the Ostwald color space. There are four different editions of the Color Harmony Manual. Each manual is made up of charts, with each chart being a different color space.
+
+
+== Ostwald ==
+Ostwald recommended a systematic arrangement of colors and a standardization of colors used. Ostwald believed colors should only be used and selected from a finite collection. He acknowledged that his system left out some intermediate colors between the ones he selected, but he did not work to include them in his color space.
+Ostwald's system provides a single, midpoint interpolation between adjacent colors. It does not have an easy way of recording millions of colors.
+
+
+== The charts ==
+The Color Harmony Manual is made up of charts of colored chips representing a color space. Ostwald proposed his theory in a 3-dimensional double cone shape. This spinning top solid shape comprised 24 triangles or charts (up to the manual's first two editions). The overall shape of a chart is an equilateral triangle array made up of 28 samples. Each chart is made up of samples of approximately the same hue. Each chart has one sample with the greatest purity. This sample is the far point of the triangle. A series of five samples with increasing reflectance and decreasing purity are on the upper edge of the triangle. It ends with an almost-gray modification of the original pure hue. A series of five samples with decreasing reflectance and decreasing purity are on the lower edge of the triangle. It ends with an almost-black modification of the original hue. Between these light and dark series are other samples of intermediate reflectance and purity.
+Ostwald's colour theory categorized colours into three groups: neutral colours (combinations of black and white), pure “full colours” (containing no black or white) and mixed colours (combinations of colours with black and/or white). Hence, each triangle or chart (representing a particular hue) contained 28 monochromatic colour samples arranged in a pattern of neutral, full, and mixed colours.
+All color samples on the same chart have almost the same dominant wavelength. All color samples in the same vertical row have almost the same dominant wavelength and purity, making the only difference the reflectances.
+Color samples were made from clear cellulose acetate sheets with one side coated with an opaque colored lacquer. This ensured that both sides are the same color while one side is glossy and the other is matte.
+
+
+== History of editions ==
+The Color Harmony Manuals were published beginning in 1942, and have been out of print since 1972.
+Ostwald's first Color Harmony Manual was a set of 12 handbooks showing complementary hues. The first edition was published in 1942. It contained 680 color chips. Each color chip was a 5/8 inch squar
+
+Links: Shades of red, Shades of yellow, Shades of green, Shades of cyan, Shades of blue, Shades of magenta, Shades of orange, Shades of chartreuse, Spring green, Shades of azure, Shades of violet, Shades of rose, Shades of brown, Shades of purple, Shades of pink, Shades of white, Shades of gray, Shades of black, Academy Color Encoding System, Adobe RGB color space, Baltic Germans, CAM16, CIECAM02, CIECAM16, CIELAB color space
+
+## Pantone
+
+Pantone LLC (stylized as PANTONE) is an American limited liability company headquartered in Carlstadt, New Jersey, and best known for its Pantone Matching System (PMS), a proprietary color naming system used in a variety of industries, notably graphic design, fashion design, product design, textile industry, printing, as well as manufacturing and supporting the management of color from design to production, in physical and digital formats, across coated paper and uncoated paper stocks, as well as cotton, polyester, nylon and plastics.
+The company is a subsidiary of X-Rite, which is a subsidiary of Veralto.
+
+
+== History ==
+Pantone began in New Jersey in the 1950s as the commercial printing company of brothers Mervin and Jesse Levine, M & J Levine Advertising. In 1956, its founders, both advertising executives, hired recent Hofstra University graduate Lawrence Herbert as a color matching specialist after passing their color sorting test. Herbert used his chemistry knowledge to systematize and simplify the company's stock of pigments and production of colored inks. By 1962, Herbert was running the ink and printing division at a profit, while the commercial-display division was US$50,000 in debt; he subsequently purchased the company's technological assets from the Levine Brothers for US$50,000 (equivalent to $530,000 in 2025).
+
+The company's primary products include the Pantone Guides, which consist of a large number of small (approximately 6×2 inches or 15×5 cm) thin cardboard or plastic sheets, printed on one side with a series of related color swatches and then bound into a small "fan deck". For instance, a particular "page" might contain several yellows of varying tints.
+The idea behind the PMS is to allow designers to "color match" specific colors when a design enters production stage, regardless of the equipment used to produce the color. This system has been widely adopted by graphic designers and reproduction and printing houses. Pantone recommends that PMS Color Guides be purchased annually, as their inks become yellowish over time. Color variance also occurs within editions based on the paper stock used (coated, matte or uncoated), while interedition color variance occurs when there are changes to the specific paper stock used.
+X-Rite, a supplier of color measurement instruments and software, purchased Pantone for US$180 million in October 2007. X-Rite was acquired by Danaher Corporation in 2012. In September 2023, Danaher completed the corporate spin-off of its Environmental and Applied Solutions segment (which included Pantone) as Veralto.
+
+
+=== Adobe dispute ===
+In 2022, a dispute between Pantone and Adobe resulted in the removal of Pantone color coordinates from Photoshop and Adobe's other design software, causing colors in graphic artists' digital documents to be replaced with black unless artists paid Pantone a separate $15 monthly subscription fee. Artists accused Pantone and Adobe of holding their work hostage.
+
+
+== Pantone Color M
+
+Links: Shades of red, Shades of yellow, Shades of green, Shades of cyan, Shades of blue, Shades of magenta, Shades of orange, Shades of chartreuse, Spring green, Shades of azure, Shades of violet, Shades of rose, Shades of brown, Shades of purple, Shades of pink, Shades of white, Shades of gray, Shades of black, Pantone (disambiguation), Aaron Perzanowski, Abcam, Academy Color Encoding System, Achromatopsia, Additive color, Adobe Creative Cloud
+
+## RAL colour standard
+
+RAL is a colour management system used in Europe that is created and administered by the German RAL gGmbH (RAL non-profit LLC), which is a subsidiary of the German RAL Institute. In colloquial speech, RAL refers to the RAL Classic system, mainly used for varnish and powder coating, but now plastics as well. Approved RAL products are provided with a hologram to make unauthorised versions difficult to produce. Imitations may show different hue and colour when observed under various light sources.
+
+
+== RAL colour space system ==
+
+
+=== RAL Classic ===
+In 1927, the German group Reichs-Ausschuß für Lieferbedingungen und Gütesicherung (Imperial Committee for Delivery and Quality Assurance) invented a collection of forty colours under the name of "RAL 840". Prior to that date, manufacturers and customers had to exchange samples to describe a tint, whereas from then on they would rely on numbers.
+In the 1930s, the numbers were changed uniformly to four digits and the collection was renamed to "RAL 840 R" (R for revised).
+Around 1940, the RAL colours were changed to the four-digit system, as is customary. Army camouflage colours were always recognised by a "7" or "8" in the first place until 1944. 
+With tints constantly added to the collection, it was revised again in 1961 and changed to "RAL 840-HR", which consists of 210 colours and is in use to this day. In the 1960s, the colours were given supplemental names to avoid confusion in case of transposed digits. At the international furnishing fair imm Cologne, 13-19 January 2020, two new colours were presented in the Classic Collection:   RAL 2017 RAL orange and   RAL 9012 Cleanroom White.
+"RAL 840-HR" covered only matte paint, so the 1980s saw the invention of "RAL 841-GL" for glossy surfaces, limited to 193 colours. A main criterion for colours in the RAL Classic collection is to be of "paramount interest". Therefore, most of the colours in it are used on warning and traffic signs or are dedicated to government agencies and public services (for example:   RAL 1004 - Swiss Postal Service,   RAL 1021 - Austrian Postal Service,   RAL 1032 - German Postal Service). The first digit relates to the shade of the colour:
+
+
+=== RAL F9 ===
+This collection, which follows the naming of RAL Classic, was invented in 1984. It is now made up of ten colours (  RAL 1039-F9 Sand beige,   RAL 1040-F9 Clay beige,   RAL 6031-F9 Bronze green,   RAL 6040-F9 Light olive,   RAL 7050-F9 Camouflage grey,   RAL 8027-F9 Leather brown,   RAL 8031-F9 Sand brown,   RAL 9021-F9 Tar black and   RAL 6031-F9 HR Bronze green semi-matt) used by the Bundeswehr for military camouflage coating.
+
+
+=== RAL Design ===
+In 1993 a new colour matching system was introduced, tailored to the needs of architects, designers and advertisers. It started with 1,688 colours and was revised to 1,625 colours and again to 1,825 colours. The colours of RAL Classic and RAL Design do not intersect.
+Contrary to the preceding systems, RAL Design features no names and it
+
+Links: List of RAL colours, Academy Color Encoding System, Achromatopsia, Additive color, Adobe RGB color space, Advertising, Afterimage, Analogous colours, Animal colouration, Architect, Black, Black-and-white dualism, Black and white, Blue, Blue in culture, Blue–green distinction in language, Brightness, Brown, Bundeswehr, CAM16, CIECAM02, CIECAM16, CIELAB color space, CIELUV, CIE 1931 color space
+
+## PAL
+
+PAL (an acronym for Phase Alternating Line) is a colour encoding system for analogue television. It was one of the three major analogue colour television standards, the others being NTSC and SECAM. In most countries it was broadcast at 625 lines, 50 fields (25 frames) per second, and associated with CCIR analogue broadcast television systems B, D, G, H, I and K. The articles on analogue broadcast television systems further describe frame rates, image resolution, and audio modulation.
+PAL was developed by Walter Bruch at Telefunken in Hanover, West Germany, with important input from Gerhard Mahler. The format was patented by Telefunken in December 1962, citing Bruch as inventor, and unveiled to members of the European Broadcasting Union (EBU) on 3 January 1963. When asked why the system was named "PAL" and not "Bruch", the inventor answered that a "Bruch system" would probably not have sold very well ("Bruch" is the German word for "breakage").
+
+
+== Geographic reach ==
+PAL was adopted by most European countries, by some South American countries (Argentina, Brazil, Paraguay, Uruguay), by several African countries, including South Africa, and by most of Asia-Pacific (including the Middle East and South Asia). Countries in those regions that did not adopt PAL were France, Francophone Africa, several ex-Soviet states, Japan, South Korea, Liberia, Myanmar, the Philippines, and Taiwan.
+With the introduction of home video releases and later digital sources (e.g., DVD-Video), the name "PAL" might be used to refer to digital formats, even though they use completely different colour encoding systems. For instance, 576i (576 interlaced lines) digital video with colour encoded as YCbCr, intended to be backward compatible and easily displayed on legacy PAL devices, is usually mentioned as "PAL" (e.g., "PAL DVD"). Likewise, video game consoles outputting a 50 Hz signal might be labeled as "PAL", as opposed to 60 Hz on NTSC machines. These designations should not be confused with the analogue colour system itself.
+
+
+== History ==
+In the 1950s, Western European countries began plans to introduce colour television and were faced with the fact that the NTSC standard demonstrated several weaknesses, including colour tone shifting under poor transmission conditions, which became a major issue considering Europe's geographical and weather-related particularities. To overcome NTSC's shortcomings, alternative standards were devised, resulting in the development of the PAL and SECAM standards. The goal was to provide a colour TV standard for the European picture frequency of 50 fields per second (50 hertz), and finding a way to eliminate the problems with NTSC.
+PAL was developed by Walter Bruch at Telefunken in Hanover, West Germany, with important input from Gerhard Mahler. The format was patented by Telefunken in December 1962, citing Bruch as inventor, and unveiled to members of the European Broadcasting Union (EBU) on 3 January 1963. When asked why the system was nam
+
+Links: 576i, PAL (disambiguation), PAL-M, DVB-T, 1080i, 1080p, 14:9 aspect ratio, 16:9 aspect ratio, 180-line television system, 1seg, 343-line television system, 375-line television system, 3:2 pull down, 405-line, 405-line television system, 441-line television system, 455-line television system, 480i, 480p, 4K resolution, 525-line, 525-line television system, 525 lines, 567-line television system, 576p
+
+## NTSC
+
+NTSC (an acronym of National Television System Committee) was the first American standard for analog television, published and adopted in 1941. It was one of three major color formats for analog television; the others were PAL and SECAM. NTSC color was usually associated with System M, and this combination was sometimes called NTSC II. A second NTSC standard was adopted in 1953, which allowed color television compatible with the existing stock of black-and-white sets. The EIA defined NTSC performance standards in EIS-170 (also known as RS-170) in 1957. 
+The term "NTSC" has referred to digital formats with 480 active lines and a 30 or 29.97 FPS frame rate since the introduction of digital sources such as DVDs, and is a digital shorthand for System M. The NTSC-film standard has a digital resolution of 720 × 480 pixels for DVD-Videos, 480 × 480 pixels for Super Video CDs (SVCD, aspect ratio 4:3) and 352 × 240 pixels for Video CDs (VCD). The digital video (DV)-camcorder format equivalent of NTSC is 720 × 480 pixels. The digital television (DTV) equivalent is 704 × 480 pixels.
+
+
+== History ==
+
+The NTSC was established in 1940 by the United States Federal Communications Commission (FCC) to resolve conflicts between companies about the introduction of a nationwide analog television system. In March 1941, the committee issued a technical standard for black-and-white television based on a 1936 recommendation by the Radio Manufacturers Association (RMA). Technical advancements of the vestigial sideband technique provided an opportunity to increase image resolution. The NTSC selected 525 scan lines as a compromise between RCA's 441-scan line standard (used by RCA's NBC TV network) and Philco and DuMont's desire to increase the number of scan lines to between 605 and 800. The standard recommended a frame rate of 30 FPS, consisting of two interlaced fields per frame at 262.5 lines per field and 60 fields per second. Other standards in the final recommendation were an aspect ratio of 4:3 and frequency modulation (FM) of the sound signal.
+In January 1950, the committee was reconstituted to standardize color television. The FCC had briefly approved a 405-line field-sequential color TV standard, developed by CBS, in October 1950. The CBS system was incompatible with existing black-and-white sets. It used a rotating color wheel, reduced the number of scan lines from 525 to 405, and increased the field rate from 60 to 144 with an effective frame rate of 24 fps. Legal action by rival RCA kept commercial use of the system off the air until June 1951, and regular broadcasts only lasted a few months before the manufacture of all color sets was banned by the Office of Defense Mobilization in October (ostensibly due to the Korean War). A variant of the CBS system was later used by NASA to broadcast pictures of astronauts in space. CBS rescinded its system in March 1953, and the FCC replaced it on December 17 of that year with an NTSC color standard developed by several c
+
+Links: Regional lockout, National Transportation Safety Committee, National Time Service Center, 480i, History of television, Color space, YIQ, Telecine, Digital television transition in the United States, 1080i, 1080p, 14:9 aspect ratio, 180-line television system, 1seg, 2011 Tōhoku earthquake and tsunami, 343-line television system, 375-line television system, 3:2 pulldown, 405-line television system, 441-line television system, 455-line television system, 480p, 4K resolution, 525-line television system, 525 lines
+
+## SECAM
+
+SECAM, also written SÉCAM (French pronunciation: [sekam], Séquentiel couleur à mémoire, French for sequential colour system with memory), is an analogue colour television system that was used in France, Russia, and some other countries or territories of Europe and Africa. It was one of three major analog colour television standards, the others being PAL and NTSC. Similar to PAL, a SECAM picture is made up of 625 interlaced lines and displayed at a rate of 25 frames per second (except SECAM-M). However, because of how SECAM processes colour information, it is not compatible with the PAL video format standard. SECAM video is composite video; the luminance (luma, monochrome image) and chrominance (chroma, colour applied to the monochrome image) are transmitted together as one signal.
+All the countries using SECAM have either converted to Digital Video Broadcasting (DVB), the new pan-European standard for digital television, or are currently in the process of conversion. SECAM remained a major standard into the 2000s.
+
+
+== History ==
+
+
+=== Invention ===
+Development of SECAM predates PAL, and began in 1956 by a team led by Henri de France working at Compagnie Française de Télévision (later bought by Thomson, now Technicolor). NTSC was considered undesirable in Europe because of its tint problem, requiring an additional control, which SECAM (and PAL) solved.
+Some have argued that the primary motivation for the development of SECAM in France was to protect French television equipment manufacturers. However, incompatibility had started with the earlier unusual decision to adopt positive video modulation for 819-line French broadcast signals (only the UK's 405-line was similar; widely adopted 525- and 625-line systems used negative video).
+The first proposed system was called SECAM I in 1961, followed by other studies to improve compatibility and image quality, but it was too soon for a wide introduction. A version of SECAM for the French 819-line television standard was devised and tested, but never introduced.
+Following a pan-European agreement to introduce colour TV only on 625-line broadcasts, France had to switch to that system, which happened in 1963 with the introduction of "la deuxième chaîne ORTF" France 2, the second national TV network.
+Further improvements during 1963 and 1964 to the standard were called SECAM II and SECAM III, with the latter being presented at the 1965 CCIR General Assembly in Vienna, and adopted by France and the Soviet Union.
+Soviet technicians were involved in a separate development of the standard, creating an incompatible variant called NIIR or SECAM IV, which was not deployed. The team was working in Moscow's Telecentrum. The NIIR designation comes from the name of the Nautchno-Issledovatelskiy Institut Radio (NIIR, rus. Научно-Исследовательский Институт Радио), a Soviet research institute involved in the studies. Two standards were developed: Non-linear NIIR, in which a process analogous to gamma correction is used, a
+
