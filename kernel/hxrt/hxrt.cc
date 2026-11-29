@@ -191,10 +191,13 @@ namespace hype::hxrt {
             return true;
         }
         if (ext_is(name, "png") || ext_is(name, "jpg") ||
-            ext_is(name, "bmp") || ext_is(name, "qoi")) {
-            // No image viewer yet — report unhandled rather than dumping
-            // binary into the editor.
-            return false;
+            ext_is(name, "jpeg") || ext_is(name, "bmp") ||
+            ext_is(name, "qoi") || ext_is(name, "gif") ||
+            ext_is(name, "tga") || ext_is(name, "tiff") ||
+            ext_is(name, "pnm") || ext_is(name, "ico")) {
+            hxview_open_file(full_path);
+            win::wm_open("HxView", ui::Rect{});
+            return true;
         }
         // Text and everything unknown: the editor is the safe default.
         hxedit_open_file(full_path);
