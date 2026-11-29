@@ -335,6 +335,8 @@ namespace hype::win {
             }
         }
 
+        hcpp::i32 measure_px(hcpp::StringView text, hcpp::u32 px) noexcept;
+
         void paint_glyph_app(Canvas& canvas, const Theme& theme,
                              const Rect& glyph, const DeskIcon& icon) noexcept {
             hype::ui::rui_rounded_gradient(
@@ -346,7 +348,9 @@ namespace hype::win {
             char mono[2] = {upper(icon.name[0]),
                             icon.name[1] != '\0' ? upper(icon.name[1])
                                                  : ' '};
-            canvas.draw_text(glyph.x + (glyph.w - 16) / 2,
+            hcpp::i32 mw = measure_px(hcpp::StringView{mono, 2}, 13);
+            if (mw <= 0) mw = 16;
+            canvas.draw_text(glyph.x + (glyph.w - mw) / 2,
                              glyph.y + glyph.h / 2 + 6,
                              hcpp::StringView{mono, 2},
                              canvas.color(theme.primary_fg));

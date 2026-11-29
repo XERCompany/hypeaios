@@ -31,6 +31,7 @@
 #include "kernel/unicode/unicode.h"
 #include "kernel/session/session.h"
 #include "kernel/time/timer.h"
+#include "kernel/font/hypetext.h"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/clipboard.h"
 #include "kernel/ui/deskbar.h"
@@ -759,10 +760,23 @@ namespace hype::hxrt {
                             w - fx_side_w - 4, preview_h};
             fx_r_status = {0, bottom, w, fx_status_h};
             hcpp::i32 bx = 6;
-            const hcpp::i32 bw[BtnCount] = {46, 62, 88, 60};
+            const char* btn_label[BtnCount] = {
+                "Up", "Refresh", "New Folder", fx_icons ? "List" : "Icons"};
             for (hcpp::u32 i = 0; i < BtnCount; ++i) {
-                fx_r_btn[i] = {bx, 4, bw[i], fx_toolbar_h - 8};
-                bx += bw[i] + 6;
+                // Width follows the rasterized text, not an 8px/char
+                // bitmap estimate: hypetext renders the proportional
+                // TTF, so hardcoded widths either clipped the label or
+                // overlapped the neighbour button.
+                hcpp::i32 tw = hype::font::text_measure(
+                    btn_label[i], 13);
+                if (tw <= 0) {
+                    hcpp::u32 len = 0;
+                    while (btn_label[i][len] != '\0') ++len;
+                    tw = static_cast<hcpp::i32>(len) * 8;
+                }
+                const hcpp::i32 bw = tw + 18;
+                fx_r_btn[i] = {bx, 4, bw, fx_toolbar_h - 8};
+                bx += bw + 6;
             }
             const hcpp::i32 rh =
                 fx_icons ? fx_cell_h : fx_row_h;
@@ -838,9 +852,13 @@ namespace hype::hxrt {
                         : hype::ui::rui_shade(theme.muted, 30);
             hype::ui::rui_control_bg(canvas, r, fill,
                                      enabled ? theme.border : theme.muted);
-            hcpp::u32 len = 0;
-            while (label[len] != '\0') ++len;
-            const hcpp::i32 tx = r.x + (r.w - static_cast<hcpp::i32>(len) * 8) / 2;
+            hcpp::i32 tw = hype::font::text_measure(label, 13);
+            if (tw <= 0) {
+                hcpp::u32 len = 0;
+                while (label[len] != '\0') ++len;
+                tw = static_cast<hcpp::i32>(len) * 8;
+            }
+            const hcpp::i32 tx = r.x + (r.w - tw) / 2;
             canvas.draw_text(tx < r.x + 4 ? r.x + 4 : tx, r.y + 16,
                              label,
                              canvas.color(enabled ? theme.fg
