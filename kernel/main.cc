@@ -1151,6 +1151,9 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
     if (hype::input::keyring_count() != 0) serial::write_char(hype::input::keyring_peek(0));
     serial::write("\r\n");
     serial::write_line("cursor poll=active");
+#ifdef HYPE_PANIC_TEST
+    *reinterpret_cast<volatile hcpp::u64*>(0xDEADBEEFCAFEull) = 1;
+#endif
     // Debug console chord (issue #139): Ctrl+Alt+F1 toggles a
     // full-screen kernel log view; PageUp/PageDown scroll the backlog
     // while it is up.
