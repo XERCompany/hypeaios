@@ -146,6 +146,14 @@ namespace {
 
     }
 
+    static bool force_copy = false;
+    void bg_invalidate() noexcept { force_copy = true; }
+
+    void blit_cache(ui::Canvas& canvas, const ui::Rect& screen) noexcept {
+        bg_invalidate();
+        paint_circuit(canvas, screen, 0);
+    }
+
     void paint_circuit(ui::Canvas& canvas, const ui::Rect& screen,
                        hcpp::u32 anim_tick) noexcept {
         hcpp::graphics::Framebuffer& fb = canvas.target();
@@ -155,6 +163,7 @@ namespace {
         static hcpp::u8* cache = nullptr;
         static hcpp::u32 lw = 0, lh = 0;
         static bool copied = false;
+        if (force_copy) copied = false;
         const bool tight = fb.pitch() == fb.width() * 4;
         if (!copied && tight) {
             const hcpp::u32 nw = fb.width() / SCALE;
@@ -202,6 +211,7 @@ namespace {
                     hspan(fb, 0, sy, screen.w, 0x000000, 30);
             }
             copied = true;
+            force_copy = false;
         } else if (!tight) {
             canvas.fill_rect(screen, canvas.color(BASE));
         }
