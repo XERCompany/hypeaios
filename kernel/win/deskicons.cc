@@ -348,12 +348,26 @@ namespace hype::win {
             char mono[2] = {upper(icon.name[0]),
                             icon.name[1] != '\0' ? upper(icon.name[1])
                                                  : ' '};
-            hcpp::i32 mw = measure_px(hcpp::StringView{mono, 2}, 13);
+            // Tile monogram sized to the tile, not the theme text
+            // size: canvas.draw_text renders everything at
+            // theme.text_size (13px), which reads as a tiny speck in a
+            // 48px tile. hypetext takes an explicit pixel size.
+            const hcpp::u32 mono_px = static_cast<hcpp::u32>(glyph.h) / 2;
+            hcpp::i32 mw = measure_px(hcpp::StringView{mono, 2}, mono_px);
             if (mw <= 0) mw = 16;
-            canvas.draw_text(glyph.x + (glyph.w - mw) / 2,
-                             glyph.y + glyph.h / 2 + 6,
-                             hcpp::StringView{mono, 2},
-                             canvas.color(theme.primary_fg));
+            const hcpp::u32 em = hype::font::font_em_px();
+            hcpp::i32 ascent = 0;
+            if (em != 0) {
+                ascent = static_cast<hcpp::i32>(
+                    (static_cast<hcpp::i64>(hype::font::font_ascent()) *
+                         mono_px + em / 2) / em);
+            }
+            const hcpp::i32 baseline = glyph.y + glyph.h / 2 +
+                (ascent + 1) / 2;
+            hype::font::text_draw_clip(
+                canvas.target(), glyph.x + (glyph.w - mw) / 2,
+                baseline - ascent, hcpp::StringView{mono, 2},
+                canvas.color(theme.primary_fg), mono_px, canvas.clip());
         }
 
         void paint_glyph_file(Canvas& canvas, const Theme& theme,
@@ -473,8 +487,8 @@ namespace hype::win {
             // Label chip (reskin v2): a small r4 surface_sunk pill
             // behind the text keeps it readable over any wallpaper.
             const hcpp::i32 chip_pad = hype::ui::ui_px(4);
-            Rect chip{tx - chip_pad, cell.y + cell.h - 17,
-                      text_w + chip_pad * 2, 14};
+            Rect chip{tx - chip_pad, cell.y + cell.h - 21,
+                      text_w + chip_pad * 2, 18};
             if (chip.x < cell.x) {
                 chip.x = cell.x;
             }
@@ -486,7 +500,11 @@ namespace hype::win {
                 canvas.color(mix_rgb(theme.bg, theme.card, 200)));
             const Rect saved_clip = canvas.clip();
             canvas.set_clip(saved_clip.intersection(chip));
-            canvas.draw_text(tx, cell.y + cell.h - 14,
+            // Baseline near the chip bottom: canvas.draw_text takes a
+            // baseline, and the clip is the chip rect — a baseline above
+            // the chip top half-clips every glyph, which read as a
+            // strikethrough line over garbled text.
+            canvas.draw_text(tx, cell.y + cell.h - 7,
                              hcpp::StringView{label, len},
                              canvas.color(theme.fg));
             canvas.set_clip(saved_clip);
