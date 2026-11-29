@@ -58,53 +58,37 @@ namespace hcpp {
             a[15] &= 0x7FFF;
         }
 
+        void sel25519(gf p, gf q, i64 b) noexcept {
+            const i64 mask = ~(b - 1);
+            for (int i = 0; i < 16; ++i) {
+                const i64 x = mask & (p[i] ^ q[i]);
+                p[i] ^= x;
+                q[i] ^= x;
+            }
+        }
+
         void pack(hcpp::u8 out[32], gf a) noexcept {
-            car(a);
-            car(a);
-            car(a);
-            // reduce mod p fully: subtract p = 2^255-19 conditionally
-            gf t;
+            // exact TweetNaCl pack25519: triple carry then two rounds
+            // of conditional subtraction of p.
+            gf m, t;
             for (int i = 0; i < 16; ++i) t[i] = a[i];
-            // t - p: t[0] += 19 then carry; if borrow into limb15 sign
-            // bit (2^255) vanishes, result negative — keep a.
-            t[0] -= 19;
             car(t);
-            const i64 borrow = (t[15] >> 15) & 1;  // hmm — simplified below
-            (void)borrow;
-            // canonical approach: perform the subtraction twice using
-            // carry-chain inspection — TweetNaCl does this with a
-            // dedicated sel; replicate its logic:
-            for (int i = 0; i < 16; ++i) t[i] = a[i];
-            t[0] += 19;   // note: +19 then carry normalizes toward 2^255
             car(t);
-            // compute m = a - (2^255-19) directly in a temp:
-            gf m;
-            for (int i = 0; i < 16; ++i) m[i] = a[i];
-            m[0] -= -19 + 2 * 19;  // net +19? — replaced below by exact logic
-            // exact: do it limbwise with borrows.
-            i64 bb = 19;
-            for (int i = 0; i < 16; ++i) {
-                m[i] -= bb;
-                bb = 0;
-                if (m[i] < 0) {
-                    m[i] += (i64(1) << 16);
-                    if (i + 1 < 16) m[i + 1] -= 1;
-                    else bb = -1;  // borrow out of the top
+            car(t);
+            for (int round = 0; round < 2; ++round) {
+                m[0] = t[0] - 0xffed;
+                for (int i = 1; i < 15; ++i) {
+                    m[i] = t[i] - 0xffff - ((m[i - 1] >> 16) & 1);
+                    m[i - 1] &= 0xffff;
                 }
+                m[15] = t[15] - 0x7fff - ((m[14] >> 16) & 1);
+                const i64 b = (m[15] >> 16) & 1;
+                m[14] &= 0xffff;
+                sel25519(t, m, 1 - b);
             }
-            // m[15] now mod 2^16; borrow-out means a < p. bit15 of
-            // limb15 represents 2^255 — after proper reduction a < 2p so
-            // limb15 bit15 set means value >= 2^255.
-            // selection: if no borrow out and bit15 clear — use m.
-            const bool use_m = (bb == 0) && ((m[15] & 0x8000) == 0);
             for (int i = 0; i < 16; ++i) {
-                const i64 mask = -static_cast<i64>(use_m ? 1 : 0);
-                a[i] = (a[i] & ~mask) | (m[i] & mask);
-            }
-            if ((a[15] & 0x8000) != 0) a[15] &= 0x7FFF;
-            for (int i = 0; i < 16; ++i) {
-                out[2 * i] = static_cast<hcpp::u8>(a[i] & 0xFF);
-                out[2 * i + 1] = static_cast<hcpp::u8>((a[i] >> 8) & 0xFF);
+                out[2 * i] = static_cast<hcpp::u8>(t[i] & 0xFF);
+                out[2 * i + 1] = static_cast<hcpp::u8>((t[i] >> 8) & 0xFF);
             }
         }
 
@@ -184,7 +168,7 @@ namespace hcpp {
             for (int i = 0; i < 16; ++i) x2[i] = t1[i];
             mul_small(t1, ee, 121665);
             add(t1, t1, aa);
-            mul(t2, bb, t1);
+            mul(t2, ee, t1);
             for (int i = 0; i < 16; ++i) z2[i] = t2[i];
         }
         cswap(x2, x3, swap);
