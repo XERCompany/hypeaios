@@ -278,4 +278,32 @@ namespace hype::vpn {
         aead_encrypt(st.send_key, counter, nullptr, 0, plain, len, out + 16);
         return 16 + len + 16;
     }
+    // Boot-time transport roundtrip: fixed key material, encrypt then
+    // decrypt through the real packet format. Catches endianness and
+    // framing regressions without needing a peer.
+    bool wg_selftest() noexcept {
+        WgState st{};
+        for (int i = 0; i < 32; ++i) {
+            st.send_key[i] = static_cast<hcpp::u8>(0x30 + i);
+            st.recv_key[i] = static_cast<hcpp::u8>(0x30 + i);
+        }
+        st.local_index = 0x11223344;
+        st.established = true;
+        const char* payload = "wireguard transport roundtrip probe";
+        hcpp::size_t plen = 0;
+        while (payload[plen] != 0) ++plen;
+        hcpp::u8 packet[160];
+        const hcpp::size_t n = wg_encrypt(
+            st, 7, reinterpret_cast<const hcpp::u8*>(payload), plen,
+            packet, sizeof(packet));
+        if (n == 0) return false;
+        hcpp::u8 back[160];
+        hcpp::u64 counter = 0;
+        const hcpp::size_t m = wg_decrypt(st, packet, n, back, sizeof(back), &counter);
+        if (m != plen || counter != 7) return false;
+        for (hcpp::size_t i = 0; i < plen; ++i)
+            if (back[i] != static_cast<hcpp::u8>(payload[i])) return false;
+        return true;
+    }
 }
+

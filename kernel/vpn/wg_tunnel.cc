@@ -160,6 +160,9 @@ namespace hype::vpn {
         serial::write("wg config=");
         serial::write(configured ? "ok" : "incomplete");
         serial::write("\r\n");
+        serial::write("wg selftest=");
+        serial::write(wg_selftest() ? "ok" : "fail");
+        serial::write("\r\n");
         return configured;
     }
 

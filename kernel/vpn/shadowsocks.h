@@ -38,6 +38,11 @@ namespace hype::vpn {
     // Install rx salt (first 32 bytes of the server stream).
     void ss_accept_rx_salt(SsTunnel& t, const hcpp::u8 salt[32]) noexcept;
 
+    // Parse an ss:// link, derive keys, start the session. Host/port
+    // are copied out so the caller can dial the server.
+    bool ss_configure(SsTunnel& t, const char* link, char* host_out,
+                      hcpp::size_t host_cap, hcpp::u16* port_out) noexcept;
+
     // Encrypt one chunk (<= 0x3FFF payload per spec).
     hcpp::size_t ss_encrypt_chunk(SsTunnel& t, const hcpp::u8* plain,
                                   hcpp::size_t len, hcpp::u8* out,

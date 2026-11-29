@@ -105,6 +105,7 @@ extern "C" hcpp::u8 __bss_end[];
 extern "C" void *memset(void *dest, int value, hcpp::size_t n) noexcept;
 
 namespace hcpp { bool crypto_selftest() noexcept; }
+namespace hype::vpn { bool wg_selftest() noexcept; }
 
 namespace {
 
@@ -392,6 +393,7 @@ namespace {
         hype::codec::audio_codec_selftest();
         // crypto primitives known-answer tests (wpa2/wireguard depend)
         report("crypto selftest=", ::hcpp::crypto_selftest());
+        report("wg selftest=", hype::vpn::wg_selftest());
         video_decode_selftest_ok = hype::video::video_decode_selftest();
         // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
         // ztext crc32/inflate/deflate/zlib/gzip/errors/big markers.

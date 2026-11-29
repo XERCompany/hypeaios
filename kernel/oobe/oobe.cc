@@ -2,6 +2,7 @@
 #include "kernel/hello/hello.h"
 #include "kernel/wifi/wifi.h"
 #include "kernel/vpn/wireguard.h"
+#include "kernel/vpn/shadowsocks.h"
 
 #include "kernel/cfg/settings.h"
 #include "kernel/font/hypetext.h"
@@ -294,6 +295,16 @@ namespace hype::oobe {
                             if (fields[0][ci] == ';') fields[0][ci] = '\n';
                         if (vpn::wg_configure(fields[0])) {
                             vpn::wg_up();
+                        }
+                    } else if (sel == 2 && field_len[0] != 0) {
+                        fields[0][field_len[0]] = '\0';
+                        static hype::vpn::SsTunnel ss_tunnel;
+                        static char ss_host[128];
+                        hcpp::u16 ss_port = 0;
+                        if (hype::vpn::ss_configure(ss_tunnel, fields[0],
+                                                    ss_host, sizeof(ss_host),
+                                                    &ss_port)) {
+                            serial::write("oobe ss=configured\r\n");
                         }
                     }
                     break;
