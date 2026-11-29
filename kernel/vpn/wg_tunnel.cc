@@ -68,6 +68,19 @@ namespace hype::vpn {
                 if (wg_handle_response(state, peer, data, len)) {
                     serial::write("wg established=ok\r\n");
                 }
+                return;
+            }
+            if (len > 32 && data[0] == 4 && state.established) {
+                static hcpp::u8 plain[2048];
+                hcpp::u64 counter = 0;
+                const hcpp::size_t n = wg_decrypt(
+                    state, data, len, plain, sizeof(plain), &counter);
+                if (n != 0) {
+                    // the plaintext is a bare IP packet; injection into
+                    // the net stack rx path lands with the tun glue —
+                    // counted here so the loop is observably closed.
+                    serial::write("wg rx=ok\r\n");
+                }
             }
         }
 

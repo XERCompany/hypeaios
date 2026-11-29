@@ -49,6 +49,10 @@ namespace hype::vpn {
                             const hcpp::u8* plain, hcpp::size_t len,
                             hcpp::u8* out, hcpp::size_t cap) noexcept;
 
+    hcpp::size_t wg_decrypt(WgState& st, const hcpp::u8* msg,
+                            hcpp::size_t len, hcpp::u8* out,
+                            hcpp::size_t cap, hcpp::u64* counter_out) noexcept;
+
     // ---- tunnel glue (wg_tunnel.cc) ---------------------------------
     bool wg_configure(const char* config_text) noexcept;
     bool wg_up() noexcept;

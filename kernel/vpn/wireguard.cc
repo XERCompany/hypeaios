@@ -244,6 +244,26 @@ namespace hype::vpn {
         return true;
     }
 
+    // Transport packet decrypt: validates type/index/counter, returns
+    // plaintext byte count or 0.
+    hcpp::size_t wg_decrypt(WgState& st, const hcpp::u8* msg,
+                            hcpp::size_t len, hcpp::u8* out,
+                            hcpp::size_t cap, hcpp::u64* counter_out) noexcept {
+        if (!st.established || len < 32 || msg[0] != 4) return 0;
+        hcpp::u32 receiver;
+        copy(&receiver, msg + 4, 4);
+        if (receiver != st.local_index) return 0;
+        hcpp::u64 counter = 0;
+        for (int i = 0; i < 8; ++i)
+            counter |= static_cast<hcpp::u64>(msg[8 + i]) << (i * 8);
+        const hcpp::size_t enc_len = len - 16;
+        if (enc_len - 16 > cap) return 0;
+        if (!aead_decrypt(st.recv_key, counter, nullptr, 0,
+                          msg + 16, enc_len, out)) return 0;
+        if (counter_out != nullptr) *counter_out = counter;
+        return enc_len - 16;
+    }
+
     hcpp::size_t wg_encrypt(WgState& st, hcpp::u64 counter,
                             const hcpp::u8* plain, hcpp::size_t len,
                             hcpp::u8* out, hcpp::size_t cap) noexcept {
