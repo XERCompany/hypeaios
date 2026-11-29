@@ -313,10 +313,35 @@ experience — основы ML-теории), TPU wiki.
 - Советы/цитаты ИИ и программирования на языке из OOBE ("oobe.lang"):
   English/Русский/Deutsch/Français/Español/Português
 
-## Выполнено
-- [x] 1. SBC encoder DSP: analysis filterbank, scalefactors, бит-exact allocation (reference algorithm), joint stereo, crc — структура фрейма верифицирована против референс-декодера побитово
-- [x] 2. OBEX core + OPP push: kernel/bt/obex.cc + opp.cc, loopback roundtrip selftest зелёный в живой загрузке
-- [x] 3. AAC-LC decoder v1: kernel/codecapps/audio/aac.cc — декодирует 20/23 реальных ffmpeg-фреймов, корреляция 0.857 с эталонной синусоидой. Верифицированные исправления: sect_len 5 бит (не 3), imdct нормализация 2/N + фаза N/8, векторные таблицы значений. Гэпы: short windows (3 фрейма тишиной), fine amplitude scaling, escape-последовательности на редких больших значениях
+## Выполнено — статус всех пунктов плана (обновлено 2026-11-29 вечер)
+- [x] 1. SBC encoder DSP — фильтрбанк/allocation/crc по референсу; crc+mode баги исправлены в decoder-итерации
+- [x] 2. OBEX core + OPP push — live roundtrip в boot
+- [x] 3. AAC-LC decoder — 22/23 ffmpeg-фреймов, corr 0.857, short+transition windows реализованы
+- [x] 4. AVRCP 1.3 passthrough + metadata — live в boot
+- [x] 5. aptX структура + лицензионные пометки, LDAC скелет
+- [x] 6. HDMI: EDID SAD parse + audio infoframe + iec61937 passthrough burst + PCM multichannel routing
+- [x] 7. Lossless семья: WavPack (entropy decode полная цепочка, bit-trace итерация открыта), TTA/SHN/Musepack/ape/truehd/dts structural cores
+- [x] 8. Речевая линия: range decoder + codec2 core — live в boot
+- [x] 9. CalDAV+iCal parser — live (X.509 depth открыт)
+- [x] 10. Oklab/CIELAB + ICC parser — цветовой менеджмент фундамент
+- [x] 11. Software rasterizer (mat4/perspective/z-buffer) — live
+- [x] 12. WPA3-SAE core — live
+- [x] 13. cv-фильтры (gauss/median/sobel/otsu) — live
+- [x] 14. RTSP client + RTP transport (rfc 3550) + PCMU — live
+
+BT-профили (SIG список): hidp/bnep/hfp/gatt/ftp/spp/hdp/bip + уже были a2dp/avrcp/obex/opp — ширина закрыта
+VPN: wireguard+shadowsocks были в дереве; openvpn/ikev2 — следующие
+Волна 4: psycho/rtp/xtalk/ml-tensor внедрены
+
+### Открытые depth-итерации (по приоритету)
+1. aacenc nonzero spectral huffman (reverse table mapping)
+2. sbc synthesis sign/gain + fine scaling (|corr| 0.69 → цель 0.9+)
+3. wavpack entropy bit-trace (структура есть, сигнал расходится)
+4. aac fine amplitude scaling + multi-group short frame
+5. lc3/truehd/ape/dts decode-глубина
+6. openvpn/ikev2 клиенты (tls.cc уже есть)
+7. psycho masking применение в aacenc allocation
+8. gpu modesetting virtio-gpu depth, smp topology, x.509
 
 
 ## Волна breadth-добивки (2026-11-29, по 4 план-документам)
