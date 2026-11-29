@@ -65,6 +65,7 @@
 #include "kernel/net/dns.h"
 #include "kernel/net/net.h"
 #include "kernel/wifi/wifi.h"
+#include "kernel/vpn/wireguard.h"
 #include "kernel/bt/bt.h"
 #include "kernel/net/ntp.h"
 #include "kernel/net/ping.h"
@@ -1250,6 +1251,8 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             if (shell_active) {
                 hype::ui::deskbar_idle();
                 hype::hxrt::audioproc_pump();
+                hype::wifi::wifi_pump();
+                hype::vpn::wg_pump();
                 // Screenshots (issue #131): PrtSc arms a flag from the
                 // keyboard IRQ; the BMP encode + memfs write runs here,
                 // off the IRQ path, while the compositor surface still
