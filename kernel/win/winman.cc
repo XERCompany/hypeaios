@@ -119,6 +119,8 @@ namespace hype::win {
         bool damage_full = false;
         // Titlebar drag + snap-preview state.
         hcpp::u32 drag_win = 0;
+        // Bottom-right grip resize: which window is being resized.
+        hcpp::u32 resize_win = 0;
         Point grab_off{};
         bool drag_engaged = false;
         SnapZone drag_zone = SnapZone::None;
@@ -1634,6 +1636,13 @@ namespace hype::win {
 
     bool wm_handle_mouse(hcpp::i32 x, hcpp::i32 y, bool pressed) noexcept {
         if (!pressed) {
+            if (resize_win != 0) {
+                serial::write("win resize=end id=");
+                serial::write_dec32(resize_win);
+                serial::write("\r\n");
+                resize_win = 0;
+                return true;
+            }
             if (drag_win != 0) {
                 drag_finish();
                 return true;
@@ -1711,6 +1720,18 @@ namespace hype::win {
             }
             if (menu_btn_rect(w).contains(p)) {
                 return wm_menu_open(w.id);
+            }
+            // Bottom-right 16px grip: arms the resize engine. Skipped
+            // while maximized or snapped — those geometries are managed.
+            {
+                const Rect grip{w.frame.right() - 16, w.frame.bottom() - 16,
+                                16, 16};
+                if (!w.maximized && w.snap == SnapZone::None &&
+                    grip.contains(p)) {
+                    wm_focus(w.id);
+                    resize_win = w.id;
+                    return true;
+                }
             }
             if (chrome_strip(w).contains(p)) {
                 // Titlebar press: focus and arm the drag engine; snapped or
@@ -1807,6 +1828,23 @@ namespace hype::win {
         } else if (wm_ctx_visible()) {
             ctx_menu.handle_mouse({x, y}, hype::ui::MenuMouse::Move);
             used = true;
+        }
+        if (resize_win != 0) {
+            Win* w = slot_for(resize_win);
+            if (w == nullptr || w->state == WinState::Minimized) {
+                resize_win = 0;
+            } else {
+                used = true;
+                // Grip drag: the pointer becomes the new bottom-right;
+                // clamp to a usable minimum so chrome never collapses.
+                hcpp::i32 nw = x - w->frame.x;
+                hcpp::i32 nh = y - w->frame.y;
+                if (nw < 240) nw = 240;
+                if (nh < 140) nh = 140;
+                if (nw != w->frame.w || nh != w->frame.h) {
+                    set_frame(*w, {w->frame.x, w->frame.y, nw, nh});
+                }
+            }
         }
         if (drag_win != 0) {
             Win* w = slot_for(drag_win);
