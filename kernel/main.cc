@@ -30,6 +30,7 @@
 #include "version_generated.h"
 #include "kernel/chips/chipset.h"
 #include "kernel/cfg/settings.h"
+#include "kernel/lang/i18n.h"
 #include "kernel/db/hypedb.hpp"
 #include "kernel/db/hypevfs.h"
 #include "kernel/display/clientdisplay.h"
@@ -1017,6 +1018,7 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
         // starts capturing the boot log into its scrollback; the screen
         // itself stays with the boot splash until fbcon_show().
         hype::console::fbcon_init(framebuffer);
+        hype::lang::i18n_initialize();
         hype::boot::boot_splash_begin(framebuffer);
         hype::boot::boot_splash_hold();
     }

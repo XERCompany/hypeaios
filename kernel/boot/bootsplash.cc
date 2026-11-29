@@ -6,6 +6,7 @@
 #include "kernel/font/hypetext.h"
 #include "kernel/interrupts/idt.h"
 #include "kernel/cfg/settings.h"
+#include "kernel/lang/i18n.h"
 #include "kernel/serial.hpp"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/theme.h"
@@ -135,15 +136,10 @@ namespace hype::boot {
         }
 
         void tip_load_language() noexcept {
-            if (tip.lang_loaded) return;
+            // language resolution now lives in kernel/lang — the active
+            // language is adopted from settings at i18n_initialize and
+            // tips come out of the shared i18n tables (ids BootTip1..8)
             tip.lang_loaded = true;
-            const char* lang = cfg::settings_get("oobe.lang");
-            if (lang == nullptr) return;
-            if (str_eq(lang, "Русский")) { tip.tips = tips_ru; tip.count = tips_ru_count; }
-            else if (str_eq(lang, "Deutsch")) { tip.tips = tips_de; tip.count = tips_de_count; }
-            else if (str_eq(lang, "Français")) { tip.tips = tips_fr; tip.count = tips_fr_count; }
-            else if (str_eq(lang, "Español")) { tip.tips = tips_es; tip.count = tips_es_count; }
-            else if (str_eq(lang, "Português")) { tip.tips = tips_pt; tip.count = tips_pt_count; }
         }
 
         constexpr hcpp::u32 tip_rotate_ticks = 600;  // ~6 s at 100 Hz
@@ -186,7 +182,12 @@ namespace hype::boot {
                 if (line > 0) clear_h = static_cast<hcpp::u32>(line) + 4;
             }
             fill_bg_region(24, tip_y, state.fb->width() - 48, clear_h);
-            const char* text = tip.tips[tip.index % tip.count];
+            static const lang::Msg tip_ids[8] = {
+                lang::Msg::BootTip1, lang::Msg::BootTip2, lang::Msg::BootTip3,
+                lang::Msg::BootTip4, lang::Msg::BootTip5, lang::Msg::BootTip6,
+                lang::Msg::BootTip7, lang::Msg::BootTip8,
+            };
+            const char* text = lang::i18n_text(tip_ids[tip.index % 8]);
             // center-ish: cap width; draw dimmer than stage label
             boot_draw_text(*state.fb, 24, tip_y, text,
                            encode_dim(*state.fb, state.accent_rgb, 2, 3), 1);
