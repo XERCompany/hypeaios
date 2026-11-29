@@ -1182,6 +1182,7 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
         } else if (!fbcon_up) {
             if (shell_active) {
                 hype::ui::deskbar_idle();
+                hype::hxrt::audioproc_pump();
                 // Screenshots (issue #131): PrtSc arms a flag from the
                 // keyboard IRQ; the BMP encode + memfs write runs here,
                 // off the IRQ path, while the compositor surface still

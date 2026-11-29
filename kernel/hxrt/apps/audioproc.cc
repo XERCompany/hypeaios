@@ -41,6 +41,11 @@ namespace hype::hxrt {
         // Nearest-neighbour resample + channel spread into 48k stereo s16.
         // Input formats: s16le mono/stereo at any rate (u8/float32 inputs
         // are skipped for now and counted as unsupported).
+        // Windowed conversion: src_cursor tracks the input frame position
+        // in 16.16 fixed point so consecutive bursts continue the stream
+        // instead of restarting the file.
+        hcpp::u64 player_src_cursor = 0;
+
         hcpp::u32 player_convert(const codec::PcmBuf& buf, hcpp::i16* out,
                                  hcpp::u32 out_frames) noexcept {
             if (buf.data == nullptr || buf.frames == 0 ||
@@ -56,18 +61,40 @@ namespace hype::hxrt {
             }
             const hcpp::i16* src =
                 reinterpret_cast<const hcpp::i16*>(buf.data);
-            const hcpp::u32 rate = buf.format.sample_rate;
+            // fixed-point rate ratio: input frames per output frame, 16.16
+            const hcpp::u64 step =
+                (static_cast<hcpp::u64>(buf.format.sample_rate) << 16) / 48000;
             for (hcpp::u32 i = 0; i < out_frames; ++i) {
-                const hcpp::u64 pos =
-                    static_cast<hcpp::u64>(i) * rate / 48000;
+                const hcpp::u32 pos =
+                    static_cast<hcpp::u32>(player_src_cursor >> 16);
                 if (pos >= buf.frames) {
                     return i;
                 }
                 const hcpp::i16 v = src[pos * ch];
                 out[i * 2] = v;
                 out[i * 2 + 1] = ch == 2 ? src[pos * 2 + 1] : v;
+                player_src_cursor += step;
             }
             return out_frames;
+        }
+
+        codec::PcmBuf player_pcm{};
+        bool player_have_pcm = false;
+
+        // Streams the next burst of the decoded track into the pipe.
+        // Returns false when the track ended or nothing fits.
+        bool player_burst() noexcept {
+            if (!player_have_pcm) {
+                return false;
+            }
+            static hcpp::i16 conv[4096 * 2];
+            const hcpp::u32 chunk = player_convert(player_pcm, conv, 4096);
+            if (chunk == 0) {
+                return false;
+            }
+            return pipe_write("audio.out",
+                              reinterpret_cast<const hcpp::u8*>(conv),
+                              chunk * 4);
         }
 
         bool player_decode_file(const char* path) noexcept {
@@ -108,31 +135,13 @@ namespace hype::hxrt {
             serial::write_dec32(buf.frames);
             serial::write("\r\n");
 
-            static hcpp::i16 conv[4096 * 2];
             pipe_open("audio.out", true);
-            const hcpp::u32 total_out =
-                static_cast<hcpp::u32>(
-                    static_cast<hcpp::u64>(buf.frames) * 48000 /
-                    (buf.format.sample_rate == 0 ? 48000
-                                                 : buf.format.sample_rate));
-            hcpp::u32 done = 0;
+            player_pcm = buf;
+            player_have_pcm = true;
+            player_src_cursor = 0;
             hcpp::u32 pushed = 0;
-            while (done < total_out && pushed < 64) {
-                const hcpp::u32 chunk = player_convert(buf, conv, 4096);
-                if (chunk == 0) {
-                    break;
-                }
-                // Consume the input window this chunk represents.
-                if (!pipe_write("audio.out",
-                                reinterpret_cast<const hcpp::u8*>(conv),
-                                chunk * 4)) {
-                    break;
-                }
+            while (pushed < 8 && player_burst()) {
                 ++pushed;
-                done += chunk;
-                // NOTE: conversion restarts at frame 0 every iteration in
-                // this wave; windowed playback lands with cursor tracking.
-                break;
             }
             return pushed != 0;
         }
@@ -427,6 +436,19 @@ namespace hype::hxrt {
 
     void panel_register_xau() noexcept {
         hype::win::xau_register_class("ShellEnginePanel", &panel_wndproc, 0, 0);
+    }
+
+    // Idle-loop pump: move player bursts through the provider into the
+    // device ring. Called from the kernel main loop.
+    void audioproc_pump() noexcept {
+        if (!dev_ready) {
+            return;
+        }
+        provider_pump();
+        device_feed(512);
+        // Top up the pipe when the device drained it and the track has
+        // more frames queued behind the cursor.
+        player_burst();
     }
 
     void audioproc_autostart() noexcept {
