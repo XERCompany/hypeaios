@@ -28,7 +28,7 @@ namespace hype::bt {
     void sbcdec_init(SbcDecoder& dec) noexcept {
         for (int c = 0; c < 2; ++c) {
             for (int i = 0; i < 170; ++i) dec.v[c][i] = 0;
-            for (int i = 0; i < 16; ++i) dec.offset[c][i] = 39;
+            for (int i = 0; i < 16; ++i) dec.offset[c][i] = 10 * i + 10;  // ffmpeg reference init
         }
     }
 
@@ -168,16 +168,22 @@ namespace hype::bt {
                                                 sb_sample[blk][1][sb];
                         sb_sample[blk][0][sb] = t;
                     }
-        // synthesis filterbank — 8-subband polyphase with spec matrix
-        const int total = blocks * 8;
+        // synthesis filterbank — 8-subband polyphase, ported verbatim
+        // from the ffmpeg reference (itself the spec appendix code):
+        // SIXTEEN matrix positions per block into a 160+9 deep V
+        // buffer with wrap at 159, k=(i+8)&0xf tap pairing, proto
+        // index stepping 5 per output sample. The previous version
+        // ran the 4-subband geometry (8 iterations, wrap 79, k+4,
+        // idx step 10) on 8-subband data — the structural reason
+        // ffmpeg-encoded frames decoded to noise (corr 0.076).
         for (int blk = 0; blk < blocks; ++blk)
             for (int c = 0; c < channels; ++c) {
-                for (int i = 0; i < 8; ++i) {
+                for (int i = 0; i < 16; ++i) {
                     --dec.offset[c][i];
                     if (dec.offset[c][i] < 0) {
-                        dec.offset[c][i] = 79;
+                        dec.offset[c][i] = 159;
                         for (int cp = 0; cp < 9; ++cp)
-                            dec.v[c][80 + cp] = dec.v[c][cp];
+                            dec.v[c][160 + cp] = dec.v[c][cp];
                     }
                     long long acc = 0;
                     for (int sb = 0; sb < 8; ++sb)
@@ -187,8 +193,8 @@ namespace hype::bt {
                     dec.v[c][dec.offset[c][i]] =
                         static_cast<hcpp::i32>(acc >> 15);
                 }
-                for (int idx = 0, i = 0; i < 8; ++i, idx += 10) {
-                    const int k = (i + 4) & 0xF;
+                for (int idx = 0, i = 0; i < 8; ++i, idx += 5) {
+                    const int k = (i + 8) & 0xF;
                     long long acc = 0;
                     for (int t = 0; t < 5; ++t) {
                         acc += static_cast<long long>(
@@ -207,7 +213,7 @@ namespace hype::bt {
                             static_cast<hcpp::i16>(v);
                 }
             }
-        (void)total;
+        // total samples per frame = blocks * 8
         return static_cast<hcpp::size_t>(blocks) * 8;
     }
 
@@ -216,7 +222,7 @@ namespace hype::bt {
         // depth on host against encoder output
         SbcDecoder dec;
         sbcdec_init(dec);
-        const bool ok = dec.offset[0][0] == 39;
+        const bool ok = dec.offset[0][0] == 10;
         serial::write(ok ? "sbcdec selftest=ok\r\n" :
                            "sbcdec selftest=fail\r\n");
         return ok;
