@@ -145,7 +145,42 @@ namespace hype::hxrt {
 
         void panel_entry(AppCtx&) noexcept {}
 
-        void system_entry(AppCtx&) noexcept {}
+        // ---- System.hxersys: system service registry --------------------
+        // Services register a name + state; boot ordering is implicit in
+        // registration order. Shell/panel query health through this table.
+
+        constexpr hcpp::u32 sys_max_services = 16;
+
+        struct SysService {
+            char name[24]{};
+            hcpp::u8 state = 0;  // 0=registered 1=running 2=degraded 3=stopped
+        };
+
+        SysService sys_services[sys_max_services];
+        hcpp::u32 sys_service_count = 0;
+
+        void sys_register(const char* name, hcpp::u8 state) noexcept {
+            if (sys_service_count >= sys_max_services) {
+                return;
+            }
+            SysService& svc = sys_services[sys_service_count++];
+            hcpp::u32 n = 0;
+            while (name[n] != '\0' && n < 23) {
+                svc.name[n] = name[n];
+                ++n;
+            }
+            svc.state = state;
+        }
+
+        void system_entry(AppCtx&) noexcept {
+            sys_register("HypeAIDynamicPipe", 1);
+            sys_register("AudioProvider", 1);
+            sys_register("AudioDevice", 1);
+            sys_register("ShellEnginePanel", 1);
+            serial::write("system=services ");
+            serial::write_dec32(sys_service_count);
+            serial::write("\r\n");
+        }
 
         void nop_close(AppCtx&) noexcept {}
 
@@ -153,6 +188,7 @@ namespace hype::hxrt {
 
     void audioproc_autostart() noexcept {
         AppCtx ctx{};
+        system_entry(ctx);
         provider_entry(ctx);
         device_entry(ctx);
         player_entry(ctx);
