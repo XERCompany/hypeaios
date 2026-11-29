@@ -50,9 +50,13 @@ namespace hype::bt {
         // frame length formula per spec for bitpool-limited stereo
         // frames: ceil over header + scale factors + bits.
         // bits = blocks * bitpool per channel pair
-        const hcpp::u32 bits = static_cast<hcpp::u32>(enc.cfg.blocks) * enc.cfg.bitpool;
-        const hcpp::u32 data_bytes = (ch == 2 ? bits : bits / 2 + bits % 2) / 8 + 1;
-        const hcpp::u32 frame_len = 4 + (4 * sb * ch) / 8 + data_bytes + 8;
+        // spec frame length: 4 header bytes + scalefactor nibble array
+        // + data bits (joint stereo adds one join bit per subband)
+        const hcpp::u32 sf_bytes = (4u * sb * ch + 7u) / 8u;
+        const hcpp::u32 join_bits = enc.cfg.joint_stereo && ch == 2 ? sb : 0;
+        const hcpp::u32 data_bits = join_bits +
+            static_cast<hcpp::u32>(enc.cfg.blocks) * enc.cfg.bitpool;
+        const hcpp::u32 frame_len = 4 + sf_bytes + (data_bits + 7u) / 8u;
         if (cap < frame_len) return 0;
 
         // syncword + header fields
