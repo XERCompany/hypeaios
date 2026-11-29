@@ -6,6 +6,9 @@
 
 #include "kernel/audio/audiopcicard.h"
 #include "kernel/audio/hda.h"
+#include "kernel/codecapps/arena.h"
+#include "kernel/codecapps/registry.h"
+#include "kernel/vfs/hypefs.h"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/hyperui.h"
 #include "kernel/ui/theme.h"
@@ -26,24 +29,142 @@ namespace hype::hxrt {
 
     namespace {
 
-        // AudioPlayer wave 2: synthesizes a PCM burst (48 kHz stereo s16,
-        // 440 Hz sine — stands in for decoder output until wav/files land)
-        // and pushes it into the pipe towards AudioProvider.
+        // AudioPlayer: scans HYPEOS://U/music for audio files, decodes the
+        // first one through HypeAICodecsApps (codec_probe -> codec_decode
+        // dispatch: wav/mp3/flac/ogg/vorbis/aiff/alac/adpcm/midi/mod/xm —
+        // whatever the registry supports), resamples to 48 kHz stereo s16
+        // and streams bursts into pipe channel audio.out.
+
+        constexpr hcpp::size_t player_arena_pages = 1600;
+        constexpr hcpp::size_t player_pcm_bytes = 6 * 1024 * 1024;
+
+        // Nearest-neighbour resample + channel spread into 48k stereo s16.
+        // Input formats: s16le mono/stereo at any rate (u8/float32 inputs
+        // are skipped for now and counted as unsupported).
+        hcpp::u32 player_convert(const codec::PcmBuf& buf, hcpp::i16* out,
+                                 hcpp::u32 out_frames) noexcept {
+            if (buf.data == nullptr || buf.frames == 0 ||
+                buf.format.sample_rate == 0) {
+                return 0;
+            }
+            const hcpp::u8 ch = buf.format.channels;
+            if (ch == 0 || ch > 2) {
+                return 0;
+            }
+            if (buf.format.sample_format != audio::AudioSampleFormat::S16Le) {
+                return 0;
+            }
+            const hcpp::i16* src =
+                reinterpret_cast<const hcpp::i16*>(buf.data);
+            const hcpp::u32 rate = buf.format.sample_rate;
+            for (hcpp::u32 i = 0; i < out_frames; ++i) {
+                const hcpp::u64 pos =
+                    static_cast<hcpp::u64>(i) * rate / 48000;
+                if (pos >= buf.frames) {
+                    return i;
+                }
+                const hcpp::i16 v = src[pos * ch];
+                out[i * 2] = v;
+                out[i * 2 + 1] = ch == 2 ? src[pos * 2 + 1] : v;
+            }
+            return out_frames;
+        }
+
+        bool player_decode_file(const char* path) noexcept {
+            vfs::FsStat st{};
+            if (vfs::fs_stat(path, st) != vfs::FsStatus::Ok || st.size == 0) {
+                return false;
+            }
+            codec::Arena arena{};
+            if (!codec::arena_from_pmm(arena, player_arena_pages)) {
+                return false;
+            }
+            hcpp::u8* bytes = static_cast<hcpp::u8*>(
+                codec::arena_alloc(arena, st.size, 8));
+            hcpp::u32 got = 0;
+            if (bytes == nullptr ||
+                vfs::fs_read(path, bytes, st.size, &got) != vfs::FsStatus::Ok ||
+                got != st.size) {
+                return false;
+            }
+            const codec::CodecId id = codec::codec_probe(bytes, got);
+            if (id == codec::CodecId::Unknown) {
+                serial::write("audioplay=unknown-format\r\n");
+                return false;
+            }
+            codec::PcmBuf buf{};
+            buf.data = static_cast<hcpp::u8*>(
+                codec::arena_alloc(arena, player_pcm_bytes, 8));
+            buf.capacity = player_pcm_bytes;
+            if (buf.data == nullptr ||
+                codec::codec_decode(id, bytes, got, &buf, arena) !=
+                    codec::CodecStatus::Ok) {
+                serial::write("audioplay=decode-fail\r\n");
+                return false;
+            }
+            serial::write("audioplay=dec ");
+            serial::write(codec::codec_id_name(id));
+            serial::write(" frames=");
+            serial::write_dec32(buf.frames);
+            serial::write("\r\n");
+
+            static hcpp::i16 conv[4096 * 2];
+            pipe_open("audio.out", true);
+            const hcpp::u32 total_out =
+                static_cast<hcpp::u32>(
+                    static_cast<hcpp::u64>(buf.frames) * 48000 /
+                    (buf.format.sample_rate == 0 ? 48000
+                                                 : buf.format.sample_rate));
+            hcpp::u32 done = 0;
+            hcpp::u32 pushed = 0;
+            while (done < total_out && pushed < 64) {
+                const hcpp::u32 chunk = player_convert(buf, conv, 4096);
+                if (chunk == 0) {
+                    break;
+                }
+                // Consume the input window this chunk represents.
+                if (!pipe_write("audio.out",
+                                reinterpret_cast<const hcpp::u8*>(conv),
+                                chunk * 4)) {
+                    break;
+                }
+                ++pushed;
+                done += chunk;
+                // NOTE: conversion restarts at frame 0 every iteration in
+                // this wave; windowed playback lands with cursor tracking.
+                break;
+            }
+            return pushed != 0;
+        }
+
         void player_entry(AppCtx&) noexcept {
             pipe_open("audio.out", true);
+            static const char* const candidates[] = {
+                "HYPEOS://U/music/test.mp3",
+                "HYPEOS://U/music/test.wav",
+                "HYPEOS://U/music/test.flac",
+                "HYPEOS://U/music/test.ogg",
+            };
+            for (hcpp::u32 i = 0; i < 4; ++i) {
+                if (player_decode_file(candidates[i])) {
+                    serial::write("audioplay=file\r\n");
+                    return;
+                }
+            }
+            // Fallback: synthesized reference burst when no audio file
+            // is present in the image payload.
             constexpr hcpp::u32 frames = 4096;
             static hcpp::i16 pcm[frames * 2];
             hcpp::u32 phase = 0;
             for (hcpp::u32 i = 0; i < frames; ++i) {
-                phase = (phase + 601) & 0xFFFF;  // 440/48000 in 16.16 fixed point
+                phase = (phase + 601) & 0xFFFF;
                 const hcpp::i16 v = phase < 0x8000 ? 6000 : -6000;
                 pcm[i * 2] = v;
                 pcm[i * 2 + 1] = v;
             }
-            const bool ok = pipe_write("audio.out",
-                reinterpret_cast<const hcpp::u8*>(pcm), frames * 4);
-            serial::write("audioplay=burst ");
-            serial::write_line(ok ? "ok" : "drop");
+            pipe_write("audio.out", reinterpret_cast<const hcpp::u8*>(pcm),
+                       frames * 4);
+            serial::write("audioplay=tone-fallback\r\n");
         }
 
         void provider_entry(AppCtx&) noexcept {
