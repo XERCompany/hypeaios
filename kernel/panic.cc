@@ -114,8 +114,10 @@ namespace hype {
                 y = printer.y + 10;
 
                 // Register panel, 4 columns x 4 rows of name=value.
+                hcpp::u32 content_w = panic_fb.width() - 100;
+                if (content_w > 1024) content_w = 1024;
                 cscreen::paint_frame(panic_fb, 40, y - 6,
-                                     panic_fb.width() - 80, 96, pal.panel);
+                                     content_w + 16, 96, pal.panel);
                 static const char* const names[] = {
                     "rip", "rsp", "rax", "rbx", "rcx", "rdx", "rsi", "rdi",
                     "rbp", "r8", "r9", "r10", "r12", "r13", "r14", "r15"};
@@ -123,7 +125,7 @@ namespace hype {
                     st.rip, st.rsp, st.rax, st.rbx, st.rcx, st.rdx, st.rsi,
                     st.rdi, st.rbp, st.r8, st.r9, st.r10, st.r12, st.r13,
                     st.r14, st.r15};
-                const hcpp::u32 col_w = (panic_fb.width() - 100) / 4;
+                const hcpp::u32 col_w = content_w / 4;
                 for (hcpp::u32 i = 0; i < 16; ++i) {
                     const hcpp::u32 cx = 52 + (i % 4) * col_w;
                     const hcpp::u32 cy = y + 4 + (i / 4) * 20;
@@ -139,12 +141,13 @@ namespace hype {
                 // Hex window around rip: 64 bytes.
                 hcpp::graphics::draw_text(panic_fb, 48, y, "memory at rip",
                                           pal.accent, 1);
-                y += 14;
+                y += 18;
                 static char hexbuf[1500];
                 hexbuf[0] = '\0';
                 hexcodereport::format_window(hexbuf, sizeof(hexbuf) - 1,
                                              st.rip, 64);
                 textprinter::begin(printer, panic_fb, 48, y, pal.title, 1);
+                printer.line_pitch = 13;
                 textprinter::line(printer, hexbuf);
                 y = printer.y + 6;
 

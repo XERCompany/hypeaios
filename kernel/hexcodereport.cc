@@ -38,6 +38,9 @@ namespace hype::hexcodereport {
                     out[pos++] = ' ';
                 }
                 ascii[col] = (b >= 32 && b < 127) ? static_cast<char>(b) : '.';
+                if (col == 7 && pos + 1 < cap) {
+                    out[pos++] = ' ';
+                }
             }
             ascii[col] = '\0';
             for (hcpp::u32 pad = col; pad < 16; ++pad) {
