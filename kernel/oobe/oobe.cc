@@ -434,7 +434,7 @@ namespace hype::oobe {
             for (hcpp::u32 i = 0; pre[i] != '\0' && cn + 8 < sizeof(caption); ++i)
                 caption[cn++] = pre[i];
             caption[cn++] = ' ';
-            caption[cn++] = static_cast<char>('0' + queue_pos);
+            caption[cn++] = static_cast<char>('1' + queue_pos);
             caption[cn++] = ' ';
             caption[cn++] = 'o';
             caption[cn++] = 'f';
