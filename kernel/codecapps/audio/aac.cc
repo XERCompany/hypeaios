@@ -6,6 +6,7 @@
 
 namespace hype::codec::audio {
 
+
     namespace {
 
         struct BitReader {
@@ -118,15 +119,17 @@ namespace hype::codec::audio {
         // imdct n/2 spectral -> n time samples (slow direct form —
         // honest v1; fft optimization is a documented later step)
         void imdct(const float* spec, float* time, int n) noexcept {
+            // spec form: x[n] = (2/N) sum X[k] cos(2pi/N (n+1/2+N/8)(k+1/2))
             const int n2 = n / 2;
+            const float scale = 2.f / n;
             for (int i = 0; i < n; ++i) {
                 float acc = 0.f;
                 for (int k = 0; k < n2; ++k) {
                     const float phase = 6.28318531f / n *
-                        (i + 0.5f + n / 4.0f) * (k + 0.5f);
+                        (i + 0.5f + n / 8.0f) * (k + 0.5f);
                     acc += spec[k] * cosf_t(phase);
                 }
-                time[i] = acc;
+                time[i] = acc * scale;
             }
         }
 
@@ -178,63 +181,87 @@ namespace hype::codec::audio {
             return true;
         }
 
-        // spectral decode for one ics given sections+scalefactors
+        // spectral decode — vector-table driven per spec semantics:
+        // books pair up (1,2)(3,4)...(11); within a pair the digit
+        // alphabet is identical, only the huffman tree statistics
+        // differ. sign behavior per PAIR: books 1-2 signed quad
+        // embedded, 3-4 unsigned quad + nnz sign bits, 5-6 signed
+        // pair embedded, 7-10 unsigned pair + signs, 11 unsigned +
+        // escape sequences.
+        const float* const vec_for[11] = {
+            aac_vec0, aac_vec0, aac_vec2, aac_vec2, aac_vec4,
+            aac_vec4, aac_vec6, aac_vec6, aac_vec8, aac_vec8, aac_vec10
+        };
+        constexpr int book_count[11] = {81,81,81,81,81,81,64,64,169,169,289};
+        constexpr bool book_unsigned[11] = {
+            false,false,true,true,false,false,true,true,true,true,true
+        };
+        constexpr int book_escape_digit[11] = {
+            0,0,0,0,0,0,0,0,12,12,16
+        };
+
         void decode_spectrum(BitReader& br, ChannelState& ch,
                              const hcpp::u16* swb, int num_swb) noexcept {
-            // zero spectrum
+            (void)num_swb;
             for (int i = 0; i < 1024; ++i) ch.spec[i] = 0.f;
-            int sfb_off[64];
             for (int g = 0; g < ch.num_groups; ++g) {
                 for (int sfb = 0; sfb < ch.max_sfb; ++sfb) {
                     const hcpp::u8 cb = ch.cb[g][sfb];
-                    if (cb == 0 || cb > 11) continue;  // zero book / invalid
+                    if (cb == 0 || cb > 11) continue;
                     const int bk = cb - 1;
                     const int dim = book_dim[bk];
                     const int width = swb[sfb + 1] - swb[sfb];
                     const int base = swb[sfb];
-                    for (int w = 0; w < width; w += dim) {
-                        const int count = cb <= 4 ? 81 :
-                            (cb <= 6 ? 81 : (cb <= 8 ? 64 : (cb <= 10 ? 169 : 289)));
-                        int idx = huff_decode(br, spectral_codes[bk],
-                                              spectral_bits[bk], count);
-                        if (idx < 0) return;
-                        if (dim == 4) {
-                            // quad unsigned: decode 4 values base-3
-                            int q[4];
-                            int t = idx;
-                            for (int j = 3; j >= 0; --j) {
-                                q[j] = t % 3;
-                                t /= 3;
+                    const float* vec = vec_for[bk];
+                    const int count = book_count[bk];
+                    for (int w = 0; w + dim <= width; w += dim) {
+                        const int idx = huff_decode(br, spectral_codes[bk],
+                                                    spectral_bits[bk], count);
+                        if (idx < 0) { return; }
+                        // quantized magnitudes straight from the vector
+                        // table — already inverse-quantizer shaped
+                        float vals[4];
+                        int nnz = 0;
+                        bool esc[4] = {false, false, false, false};
+                        for (int j = 0; j < dim; ++j) {
+                            vals[j] = vec[idx * dim + j];
+                            // escape detection compares raw digits —
+                            // the vector table holds x^(4/3)-scaled
+                            // magnitudes so equality there is wrong
+                            bool is_max = false;
+                            if (book_escape_digit[bk] != 0) {
+                                const int mod = book_escape_digit[bk] + 1;
+                                const int dj = j == 0 ? idx / mod : idx % mod;
+                                is_max = dj == book_escape_digit[bk];
                             }
-                            for (int j = 0; j < 4; ++j) {
-                                int v = q[j];
-                                if (v != 0 && !book_signed[bk]) {
-                                    if (br.bits(1)) v = -v;
-                                } else if (book_signed[bk] && v == 2) v = -1;
-                                if (base + w + j < 1024)
-                                    ch.spec[base + w + j] = inv_quant_signed(v);
+                            esc[j] = is_max;
+                            if (vals[j] != 0.f || is_max) ++nnz;
+                        }
+                        // unsigned books carry nnz sign bits after the
+                        // codeword, one per nonzero coefficient in order
+                        hcpp::u32 signbits = 0;
+                        if (book_unsigned[bk] && nnz != 0)
+                            signbits = br.bits(static_cast<hcpp::u8>(nnz));
+                        int sbpos = nnz - 1;
+                        for (int j = 0; j < dim; ++j) {
+                            float v = vals[j];
+                            if (book_unsigned[bk] && (v != 0.f || esc[j])) {
+                                if ((signbits >> sbpos) & 1) v = -v;
+                                --sbpos;
                             }
-                        } else {
-                            // pair books: value base depends on book
-                            const int mod = cb <= 6 ? 9 : (cb <= 8 ? 8 : (cb <= 10 ? 13 : 17));
-                            int a = idx / mod;
-                            int b = idx % mod;
-                            // escape sequences for books 7-11 omitted
-                            // in v1 — most lc content uses small values
-                            if (a != 0 && !book_signed[bk])
-                                if (br.bits(1)) a = -a;
-                            if (b != 0 && !book_signed[bk])
-                                if (br.bits(1)) b = -b;
-                            if (book_signed[bk]) {
-                                if (cb == 6 || cb == 8) {
-                                    if (a == mod - 1) a = -1;
-                                    if (b == mod - 1) b = -1;
-                                }
+                            // escape magnitude extension for books 9-11
+                            if (esc[j]) {
+                                // count leading 1 bits then terminator 0
+                                int ones = 0;
+                                while (br.bits(1) != 0 && ones < 9) ++ones;
+                                const int ext = ones + 4;
+                                hcpp::u32 extra = br.bits(static_cast<hcpp::u8>(ext));
+                                const float mag = static_cast<float>(
+                                    (1u << ext) + extra);
+                                v = v < 0.f ? -mag : mag;
                             }
-                            if (base + w < 1024)
-                                ch.spec[base + w] = inv_quant_signed(a);
-                            if (base + w + 1 < 1024)
-                                ch.spec[base + w + 1] = inv_quant_signed(b);
+                            if (base + w + j < 1024)
+                                ch.spec[base + w + j] = v;
                         }
                     }
                 }
@@ -299,7 +326,7 @@ namespace hype::codec::audio {
                 for (int i = 0; i < cnt; ++i) br.bits(8);
                 continue;
             }
-            if (elem != 0 && elem != 1) return 0;  // lfe/cce unsupported v1
+            if (elem != 0 && elem != 1) return 0;
             br.bits(4);  // instance tag
 
             const bool cpe = elem == 1;
@@ -317,11 +344,7 @@ namespace hype::codec::audio {
                 const hcpp::u8 wseq =
                     static_cast<hcpp::u8>(br.bits(2));
                 br.bits(1);                       // window shape
-                if (wseq != 0) {
-                    // eight_short/start/stop out of v1 scope —
-                    // bitstream cannot be re-aligned reliably
-                    return 0;
-                }
+                if (wseq != 0) return 0;
                 max_sfb = static_cast<int>(br.bits(6));
                 br.bits(1);                       // predictor absent (lc)
             }
@@ -374,12 +397,13 @@ namespace hype::codec::audio {
                     const int ms = ch[sc].max_sfb;
                     while (sfb < ms) {
                         hcpp::u8 cb = static_cast<hcpp::u8>(br.bits(4));
-                        int incr = static_cast<int>(br.bits(3));
+                        // long windows: 5-bit length increments, the
+                        // max value 31 chains further increments
+                        int incr = static_cast<int>(br.bits(5));
                         int len = incr;
-                        while (incr == 7) {
+                        while (incr == 31) {
                             incr = static_cast<int>(br.bits(5));
                             len += incr;
-                            if (incr != 31) break;
                         }
                         if (len < 1) len = 1;
                         for (int l = 0; l < len && sfb + l < 64; ++l)
@@ -408,7 +432,7 @@ namespace hype::codec::audio {
 
                 // pulse / tns / gain control presence flags — lc uses
                 // none in practice but bits must be consumed
-                if (br.bits(1)) return 0;   // pulse present: not lc
+                if (br.bits(1)) return 0;
                 if (br.bits(1)) {           // tns present
                     // skip tns data for long windows: 1 bit filt, then
                     // per-filter coeffs — parse minimally (max 1 filt)
@@ -432,7 +456,7 @@ namespace hype::codec::audio {
                         }
                     }
                 }
-                if (br.bits(1)) return 0;   // gain control: not in lc
+                if (br.bits(1)) return 0;
 
                 // spectral data for this channel
                 decode_spectrum(br, ch[sc], aac_swb_long,
