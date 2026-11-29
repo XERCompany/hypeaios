@@ -31,6 +31,7 @@
 #include "kernel/usb/usbhid.h"
 #include "kernel/usb/usbhub.h"
 #include "kernel/usb/usbmsc.h"
+#include "kernel/usb/usbbt.h"
 #include "kernel/usb/usbuac.h"
 #include "kernel/usb/xhci_host.h"
 
@@ -644,6 +645,16 @@ namespace hype::usb {
             bool uac_iso_out;
             hcpp::u8 uac_ac_iface;
             hcpp::u8 uac_as_iface;
+            // Bluetooth HCI transport (class E0/sub 01/proto 01):
+            // interrupt-IN carries HCI events, bulk pair the ACL data.
+            bool bt_iface_seen;
+            hcpp::u8 bt_iface;
+            hcpp::u8 bt_evt_ep;
+            hcpp::u16 bt_evt_mps;
+            hcpp::u8 bt_evt_interval;
+            hcpp::u8 bt_acl_in_ep;
+            hcpp::u8 bt_acl_out_ep;
+            hcpp::u16 bt_acl_mps;
         };
 
         // Walk a fetched config descriptor, recording the first
@@ -681,6 +692,11 @@ namespace hype::usb {
                         out.uac_as_seen = true;
                         out.uac_as_iface = iface_num;
                     }
+                    if (cls == 0xE0 && sub == 1 && proto == 1 &&
+                        !out.bt_iface_seen) {
+                        out.bt_iface_seen = true;
+                        out.bt_iface = iface_num;
+                    }
                 } else if (btype == 5 && i + 6 < len) {  // endpoint
                     const hcpp::u8 addr = d[i + 2];
                     const hcpp::u8 attr = d[i + 3] & 0x03;
@@ -704,6 +720,20 @@ namespace hype::usb {
                         } else {
                             out.msc_out_ep = static_cast<hcpp::u8>(addr & 0x0F);
                             out.msc_out_mps = mps;
+                        }
+                    } else if (cls == 0xE0 && sub == 1) {
+                        if (attr == 3 && (addr & 0x80) != 0 &&
+                            out.bt_evt_ep == 0) {
+                            out.bt_evt_ep = static_cast<hcpp::u8>(addr & 0x0F);
+                            out.bt_evt_mps = mps;
+                            out.bt_evt_interval = d[i + 6];
+                        } else if (attr == 2) {
+                            if ((addr & 0x80) != 0) {
+                                out.bt_acl_in_ep = static_cast<hcpp::u8>(addr & 0x0F);
+                            } else {
+                                out.bt_acl_out_ep = static_cast<hcpp::u8>(addr & 0x0F);
+                            }
+                            out.bt_acl_mps = mps;
                         }
                     } else if (attr == 1 && cls == 1 && sub == 2 &&
                                (addr & 0x80) == 0) {
@@ -919,6 +949,24 @@ namespace hype::usb {
                     return false;
                 }
                 usbmsc::msc_bind(dev, dev->iface);
+                return true;
+            }
+
+            // Bluetooth HCI transport: interrupt event pipe + ACL
+            // bulk pair; usbbt.cc arms the pipes and drives the
+            // kernel/bt controller bring-up.
+            if (scan.bt_iface_seen && scan.bt_evt_ep != 0) {
+                dev->kind = DevKind::Other;
+                dev->iface = scan.bt_iface;
+                if (!set_configuration(*dev, scan.config_value)) {
+                    fail_step = 18;
+                    return false;
+                }
+                usbbt::bt_bind(dev, scan.bt_iface,
+                               scan.bt_evt_ep, scan.bt_evt_mps,
+                               scan.bt_evt_interval,
+                               scan.bt_acl_in_ep, scan.bt_acl_out_ep,
+                               scan.bt_acl_mps);
                 return true;
             }
 
