@@ -11,6 +11,15 @@
 #
 # The image is built first when missing or older than the sources.
 set -e
+
+# Audio backend: none (default, silent), wav (records build/hdaout.wav),
+# pa/alsa (host sound). Override: HYPE_AUDIO_BACKEND=wav ./running.sh
+case "${HYPE_AUDIO_BACKEND:-none}" in
+  wav)  AUDIO_ARGS="-audiodev wav,id=snd0,path=build/hdaout.wav" ;;
+  pa)   AUDIO_ARGS="-audiodev pa,id=snd0" ;;
+  alsa) AUDIO_ARGS="-audiodev alsa,id=snd0" ;;
+  *)    AUDIO_ARGS="-audiodev none,id=snd0" ;;
+esac
 cd "$(dirname "$0")"
 
 # KVM acceleration when available: without it qemu falls back to pure

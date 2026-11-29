@@ -9,6 +9,15 @@
 #
 # The image is built first when missing or older than the sources.
 set -e
+
+# Audio backend: none (default, silent), wav (records build/hdaout.wav),
+# pa/alsa (host sound). Override: HYPE_AUDIO_BACKEND=wav ./running.sh
+case "${HYPE_AUDIO_BACKEND:-none}" in
+  wav)  AUDIO_ARGS="-audiodev wav,id=snd0,path=build/hdaout.wav" ;;
+  pa)   AUDIO_ARGS="-audiodev pa,id=snd0" ;;
+  alsa) AUDIO_ARGS="-audiodev alsa,id=snd0" ;;
+  *)    AUDIO_ARGS="-audiodev none,id=snd0" ;;
+esac
 cd "$(dirname "$0")"
 
 # KVM acceleration when available: without it qemu falls back to pure
@@ -45,7 +54,7 @@ find_ovmf() {
 case "$MODE" in
     bios)
         qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
-            -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
+            -device intel-hda -device hda-duplex,audiodev=snd0 $AUDIO_ARGS \
             -device sb16,audiodev=snd0 -device adlib,audiodev=snd0 \
             -device AC97,audiodev=snd0 \
             -device ES1370,audiodev=snd0 \
@@ -62,7 +71,7 @@ case "$MODE" in
         ;;
     display)
         qemu-system-x86_64 $KVM_ARG -drive format=raw,file="$IMG" \
-            -device intel-hda -device hda-duplex,audiodev=snd0 -audiodev none,id=snd0 \
+            -device intel-hda -device hda-duplex,audiodev=snd0 $AUDIO_ARGS \
             -serial stdio -no-reboot
         ;;
     test)
