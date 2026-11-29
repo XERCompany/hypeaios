@@ -24,6 +24,18 @@ namespace hype::userland {
     constexpr hcpp::u32 channel_write = 6;
     constexpr hcpp::u32 channel_alloc = 7;
     constexpr hcpp::u32 channel_free = 8;
+    //   9 channel_pledge  — edx=capability mask to KEEP; bits can only
+    //       ever be cleared, never regained (OpenBSD pledge(2)-style
+    //       self-restriction). Returns the resulting mask.
+    constexpr hcpp::u32 channel_pledge = 9;
+
+    // Capability bits (HypeAI wave-B security model). Every process
+    // starts with cap_all; channel_pledge intersects the mask down.
+    constexpr hcpp::u64 cap_stdio = 1ull << 0;   // putc/getc/write
+    constexpr hcpp::u64 cap_time = 1ull << 1;    // uptime
+    constexpr hcpp::u64 cap_random = 1ull << 2;  // entropy
+    constexpr hcpp::u64 cap_memory = 1ull << 3;  // alloc/free pages
+    constexpr hcpp::u64 cap_all = cap_stdio | cap_time | cap_random | cap_memory;
 
 }  // namespace hype::userland
 

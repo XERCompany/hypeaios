@@ -23,6 +23,10 @@ namespace hype::userland {
         hcpp::uintptr_t shared_phys;
         hcpp::uintptr_t code_phys;
         hcpp::uintptr_t stack_phys;
+        // Capability bitmask (channels.h cap_*): the gate refuses ops
+        // whose bit is cleared. Starts at cap_all; channel_pledge can
+        // only clear bits, matching OpenBSD pledge(2) semantics.
+        hcpp::u64 caps;
     };
 
     void process_initialize() noexcept;

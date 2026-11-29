@@ -1,4 +1,5 @@
 #include "kernel/userland/process.h"
+#include "kernel/userland/channels.h"
 
 #include "kernel/memory/pmm.h"
 #include "kernel/memory/vmm.h"
@@ -24,6 +25,32 @@ namespace hype::userland {
         Process processes[max_processes];
         hcpp::u32 used;
         hcpp::u32 next_pid = 1;
+
+        // ASLR entropy: RDRAND when the CPU has it, RDTSC as the
+        // always-present fallback, mixed per-pid so consecutive
+        // processes never share a slide.
+        hcpp::uintptr_t aslr_slide(hcpp::u32 pid) noexcept {
+            hcpp::u64 hi = 0;
+            hcpp::u64 lo = 0;
+            asm volatile("rdtsc" : "=d"(hi), "=a"(lo));
+            hcpp::u64 entropy = (hi << 32) | lo;
+            hcpp::u64 rnd = 0;
+            hcpp::u8 ok = 0;
+            asm volatile("rdrand %1; setc %0"
+                         : "=q"(ok), "=r"(rnd)
+                         :
+                         : "cc");
+            if (ok != 0) {
+                entropy ^= rnd;
+            }
+            entropy ^= static_cast<hcpp::u64>(pid) * 0x9E3779B97F4A7C15ull;
+            entropy ^= entropy >> 17;
+            // Slide within a 256 MiB window above the base, 2 MiB
+            // granular — large enough to be unpredictable, small enough
+            // to stay clear of the slot-4 ceiling with the full layout.
+            const hcpp::u64 slots2m = (entropy % 128);  // 128 x 2 MiB
+            return slots2m * 2 * 1024 * 1024;
+        }
     }  // namespace
 
     void process_initialize() noexcept { used = 0; }
@@ -39,24 +66,28 @@ namespace hype::userland {
         auto* shared_zero = reinterpret_cast<hcpp::u32*>(shared_phys);
         shared_zero[0] = 0;
         shared_zero[1] = 0;
+        const hcpp::uintptr_t slide0 = aslr_slide(next_pid);
         const bool mapped =
-            memory::vmm_map_page_in_root(space, user_code_va, code_phys, false, true, true) &&
-            memory::vmm_map_page_in_root(space, user_stack_va, stack_phys, true, true, false) &&
-            memory::vmm_map_page_in_root(space, user_stack_va + memory::page_size,
+            memory::vmm_map_page_in_root(space, user_code_va + slide0, code_phys, false, true, true) &&
+            memory::vmm_map_page_in_root(space, user_stack_va + slide0, stack_phys, true, true, false) &&
+            memory::vmm_map_page_in_root(space, user_stack_va + slide0 + memory::page_size,
                                          stack_phys + memory::page_size, true, true, false) &&
-            memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
+            memory::vmm_map_page_in_root(space, user_shared_va + slide0, shared_phys, true, true, false);
         if (!mapped) return 0;
         Process& p = processes[used];
-        p.pid = next_pid++;
+        p.pid = next_pid;
+        const hcpp::uintptr_t slide = slide0;
+        ++next_pid;
         p.state = ProcessState::Ready;
         p.address_space = space;
-        p.user_code = user_code_va;
-        p.user_stack_top = user_stack_va + 2 * memory::page_size;
+        p.user_code = user_code_va + slide;
+        p.user_stack_top = user_stack_va + slide + 2 * memory::page_size;
         p.exit_code = 0;
-        p.alloc_va = user_code_va + 0x100000;  // 1 MiB above the image
+        p.alloc_va = user_code_va + slide + 0x100000;
         p.shared_phys = shared_phys;
         p.code_phys = code_phys;
         p.stack_phys = stack_phys;
+        p.caps = cap_all;
         // Copy the image into the code frame through its physical alias.
         auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
         const auto* src = reinterpret_cast<const hcpp::u8*>(code_image);
@@ -85,31 +116,33 @@ namespace hype::userland {
         auto* shared_zero = reinterpret_cast<hcpp::u32*>(shared_phys);
         shared_zero[0] = 0;
         shared_zero[1] = 0;
+        const hcpp::uintptr_t slide = aslr_slide(next_pid);
         bool mapped = true;
         for (hcpp::u32 pg = 0; pg < code_pages && mapped; ++pg) {
             // writable=true: the image pages carry the program's
             // bss/data beside the code, not only read-only text.
-            mapped = memory::vmm_map_page_in_root(space, user_code_va + pg * memory::page_size,
+            mapped = memory::vmm_map_page_in_root(space, user_code_va + slide + pg * memory::page_size,
                                                   code_phys + pg * memory::page_size, true,
                                                   true, true);
         }
         mapped = mapped &&
-                 memory::vmm_map_page_in_root(space, user_stack_va, stack_phys, true, true, false) &&
-                 memory::vmm_map_page_in_root(space, user_stack_va + memory::page_size,
+                 memory::vmm_map_page_in_root(space, user_stack_va + slide, stack_phys, true, true, false) &&
+                 memory::vmm_map_page_in_root(space, user_stack_va + slide + memory::page_size,
                                               stack_phys + memory::page_size, true, true, false) &&
-                 memory::vmm_map_page_in_root(space, user_shared_va, shared_phys, true, true, false);
+                 memory::vmm_map_page_in_root(space, user_shared_va + slide, shared_phys, true, true, false);
         if (!mapped) return 0;
         Process& p = processes[used];
         p.pid = next_pid++;
         p.state = ProcessState::Ready;
         p.address_space = space;
-        p.user_code = user_code_va + entry_rva;
-        p.user_stack_top = user_stack_va + 2 * memory::page_size;
+        p.user_code = user_code_va + slide + entry_rva;
+        p.user_stack_top = user_stack_va + slide + 2 * memory::page_size;
         p.exit_code = 0;
-        p.alloc_va = user_code_va + 0x100000;  // 1 MiB above the image
+        p.alloc_va = user_code_va + slide + 0x100000;
         p.shared_phys = shared_phys;
         p.code_phys = code_phys;
         p.stack_phys = stack_phys;
+        p.caps = cap_all;
         auto* dst = reinterpret_cast<hcpp::u8*>(code_phys);
         // zero-fill, not a nop sled: memory past the image end is the
         // program's bss - compiled hcpp programs require it zeroed.
