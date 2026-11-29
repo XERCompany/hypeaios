@@ -26,5 +26,7 @@ namespace hype::codec::audio {
     };
     bool wv_next_meta(const hcpp::u8* block, hcpp::size_t len,
                       hcpp::size_t& cursor, WvMeta& out) noexcept;
+    hcpp::size_t wv_decode_block(const hcpp::u8* data, hcpp::size_t len,
+                                 hcpp::i16* out, hcpp::size_t cap) noexcept;
     bool wavpack_selftest() noexcept;
 }
