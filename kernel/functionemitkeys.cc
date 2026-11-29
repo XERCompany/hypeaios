@@ -5,7 +5,7 @@ namespace hype::input {
         // keyring, lockscr, session, flowlogin, winman, xau, gdxf and
         // hxfiles can all be live at once; fbcon (issue #139) adds one
         // more on top.
-        constexpr hcpp::size_t max_slots = 12;
+        constexpr hcpp::size_t max_slots = 24;
         struct Slot {
             InputEventHandler handler;
             void *context;
