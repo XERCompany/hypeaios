@@ -319,6 +319,24 @@ experience — основы ML-теории), TPU wiki.
 - [x] 3. AAC-LC decoder v1: kernel/codecapps/audio/aac.cc — декодирует 20/23 реальных ffmpeg-фреймов, корреляция 0.857 с эталонной синусоидой. Верифицированные исправления: sect_len 5 бит (не 3), imdct нормализация 2/N + фаза N/8, векторные таблицы значений. Гэпы: short windows (3 фрейма тишиной), fine amplitude scaling, escape-последовательности на редких больших значениях
 
 
+## Волна breadth-добивки (2026-11-29, по 4 план-документам)
+
+Закрыта ширина по bluetooth-profiles-codecs-plan и vpn-plan:
+- kernel/vpn: wireguard+shadowsocks были уже в дереве — tier1-2 vpn
+- BT профили добавлены: hidp (hid host boot keyboard/mouse), bnep/pan
+  (ethernet-over-bt), hfp (at channel), gatt/att core (ble фундамент),
+  ftp (folder listing xml), spp/dun (serial channels)
+- Кодеки добавлены: lc3 core, truehd/mlp sync+params, ape header,
+  dts core sync+header, aacenc v1 (mdct+adts spec-valid bitstream)
+- Инфраструктура: hdmi audio infoframe (cea-861), icc parser,
+  hcpp/ml tensor primitives, syncml core, rtp+psycho из волны 4
+
+Оставшиеся гэпы (depth, не breadth):
+- aacenc: nonzero spectral huffman encoding (reverse table mapping)
+- wavpack entropy bit-trace, sbc synthesis sign/gain, aac fine scaling
+- lc3/truehd/ape/dts decode-глубина по той же схеме итераций
+- psycho masking в allocation, crosstalk в pipeline, x.509 для caldav
+
 ## Волна 4 исследования (2026-11-29 вечер)
 Прочитано: Generative AI (генеративные модели текста/аудио/кода —
 нейровокодеры и аудио-LM в дальнюю очередь ML-линии), Audio signal
