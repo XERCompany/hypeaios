@@ -20,6 +20,8 @@
 #include "kernel/ui/widgets/inputotp.h"
 #include "kernel/ui/widgets/label.h"
 #include "kernel/ui/widgets/panel.h"
+#include "kernel/oobe/bg.h"
+#include "kernel/time/tz.h"
 #include "kernel/userservice.h"
 #include "kernel/hello/hellostore.h"
 
@@ -219,26 +221,16 @@ namespace hype::ui::flowlogin {
         const Theme& theme = theme_active();
         const Rect screen{0, 0, static_cast<hcpp::i32>(framebuffer.width()),
                           static_cast<hcpp::i32>(framebuffer.height())};
-        canvas.fill_rect(screen, canvas.color(theme.bg));
-        // Reskin v2 greeter veil: a radial falloff into the scrim tone
-        // so the sign-in card reads as the only lit surface (blur-ish
-        // dim without a real blur pass).
-        gfx::gfx_gradient_radial(
-            canvas, screen, rui_lift(theme.bg, 1),
-            rui_shade(theme.bg, 8));
-        // Greeter readability (redesign wave 1): the previous veil dimmed
-        // the whole screen to near-uniform black and the #141418 card
-        // vanished into it. Keep the dim subtle and give the card a
-        // lifted backing + hairline so the sign-in surface reads clearly.
-        canvas.fill_rect_alpha(screen, canvas.color(theme.scrim),
-                               static_cast<hcpp::u8>(theme.scrim_alpha / 6));
+        // redesign: the greeter now sits on the same rotating circuit
+        // board as the OOBE — one cyberpunk identity across the system
+        oobe::bg::blit_cache(canvas, screen);
 
         // Clock + date header: large TTF time centered in the upper
         // third, Windows-11-style, with the date underneath and the
         // OS brand small at the bottom edge.
         if (hype::font::hypefont_ready()) {
             hype::time::RtcTime now{};
-            if (hype::time::rtc_now(now)) {
+            if (hype::time::rtc_now_local(now)) {
                 char clock_text[8] = {};
                 clock_text[0] = static_cast<char>('0' + (now.hour / 10) % 10);
                 clock_text[1] = static_cast<char>('0' + now.hour % 10);
