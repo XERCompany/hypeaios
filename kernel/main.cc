@@ -136,6 +136,7 @@ namespace hype::bt { bool gatt_selftest() noexcept; }
 namespace hype::net { bool syncml_selftest() noexcept; }
 namespace hype::codec::audio { bool truehd_selftest() noexcept; }
 namespace hype::codec::audio { bool ape_selftest() noexcept; }
+namespace hype::bt { bool ftp_selftest() noexcept; }
 
 namespace {
 
@@ -457,6 +458,7 @@ namespace {
         hype::net::syncml_selftest();
         hype::codec::audio::truehd_selftest();
         hype::codec::audio::ape_selftest();
+        hype::bt::ftp_selftest();
         video_decode_selftest_ok = hype::video::video_decode_selftest();
         // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
         // ztext crc32/inflate/deflate/zlib/gzip/errors/big markers.
