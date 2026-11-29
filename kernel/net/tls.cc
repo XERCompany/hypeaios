@@ -196,4 +196,81 @@ namespace hype::net {
         serial::write("tls selftest=ok\r\n");
         return true;
     }
+    hcpp::size_t tls13_parse_server_hello(const hcpp::u8* msg, hcpp::size_t len,
+                                          hcpp::u8 peer_pub[32]) noexcept {
+        // record(5) | handshake(4) | body: version(2) random(32)
+        // session_id_len(1) session_id(..) cipher(2) compression(1)
+        // extensions_len(2) extensions...
+        if (len < 5 + 4 + 2 + 32 + 1 + 2 + 1 + 2) return 0;
+        if (msg[0] != 22) return 0;
+        const hcpp::size_t rec_len = (static_cast<hcpp::size_t>(msg[3]) << 8) | msg[4];
+        if (rec_len + 5 > len) return 0;
+        if (msg[5] != 2) return 0;  // server_hello
+        const hcpp::u8* p = msg + 9;
+        if (p[0] != 3 || p[1] != 3) return 0;  // legacy version
+        p += 2 + 32;
+        const hcpp::size_t sid_len = p[0];
+        p += 1 + sid_len;
+        if (p + 2 + 1 + 2 > msg + len) return 0;
+        if (p[0] != 0x13 || p[1] != 0x03) return 0;  // cipher mismatch
+        p += 2;
+        p += 1;  // compression null
+        const hcpp::size_t exts_len = (static_cast<hcpp::size_t>(p[0]) << 8) | p[1];
+        p += 2;
+        const hcpp::u8* end = p + exts_len;
+        bool have_share = false;
+        while (p + 4 <= end && p + 4 <= msg + len) {
+            const hcpp::u16 etype = static_cast<hcpp::u16>((p[0] << 8) | p[1]);
+            const hcpp::size_t elen = (static_cast<hcpp::size_t>(p[2]) << 8) | p[3];
+            p += 4;
+            if (p + elen > msg + len) return 0;
+            if (etype == 51 && elen == 2 + 2 + 32) {  // key_share
+                // group(2) len(2) key(32); accept only x25519
+                if (p[0] == 0 && p[1] == 0x1d && p[2] == 0 && p[3] == 32) {
+                    copy(peer_pub, p + 4, 32);
+                    have_share = true;
+                }
+            }
+            p += elen;
+        }
+        if (!have_share) return 0;
+        return 5 + rec_len;
+    }
+
+    void tls13_derive_handshake_keys(const hcpp::u8 shared_secret[32],
+                                     const hcpp::u8 transcript_hash[32],
+                                     TlsKeys& out) noexcept {
+        // RFC 8446 7.1 key schedule, abbreviated to the handshake branch:
+        //   early = extract(salt=0, ikm=0)
+        //   derived = derive-secret(early, "derived", hash(""))
+        //   handshake = extract(salt=derived, ikm=shared_secret)
+        //   c/s hs traffic = derive-secret(handshake, "c/s hs traffic", th)
+        //   key/iv via hkdf-expand-label "key"/"iv"
+        hcpp::u8 zeros[32] = {};
+        hcpp::u8 early[32];
+        hkdf_extract_sha256(nullptr, 0, zeros, 32, early);
+        // hash of empty string is the sha256 of nothing — constant
+        static const hcpp::u8 empty_hash[32] = {
+            0xe3,0xb0,0xc4,0x42,0x98,0xfc,0x1c,0x14,0x9a,0xfb,0xf4,0xc8,
+            0x99,0x6f,0xb9,0x24,0x27,0xae,0x41,0xe4,0x64,0x9b,0x93,0x4c,
+            0xa4,0x95,0x99,0x1b,0x78,0x52,0xb8,0x55};
+        hcpp::u8 derived[32];
+        tls13_derive_secret(early, "derived", empty_hash, derived);
+        hcpp::u8 handshake[32];
+        hkdf_extract_sha256(derived, 32, shared_secret, 32, handshake);
+        tls13_derive_secret(handshake, "c hs traffic", transcript_hash,
+                            out.client_hs_traffic);
+        tls13_derive_secret(handshake, "s hs traffic", transcript_hash,
+                            out.server_hs_traffic);
+        hkdf_expand_label(out.client_hs_traffic, "key", nullptr, 0,
+                          out.client_key, 32);
+        hkdf_expand_label(out.server_hs_traffic, "key", nullptr, 0,
+                          out.server_key, 32);
+        hkdf_expand_label(out.client_hs_traffic, "iv", nullptr, 0,
+                          out.client_iv, 12);
+        hkdf_expand_label(out.server_hs_traffic, "iv", nullptr, 0,
+                          out.server_iv, 12);
+        out.valid = true;
+    }
 }
+

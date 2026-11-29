@@ -45,3 +45,33 @@ namespace hype::net {
 
     bool tls_selftest() noexcept;
 }
+
+namespace hype::net {
+
+    // ---- handshake state (TLS 1.3, chacha20poly1305/x25519 only) ------
+
+    struct TlsKeys {
+        hcpp::u8 client_hs_traffic[32];   // client_handshake_traffic_secret
+        hcpp::u8 server_hs_traffic[32];   // server_handshake_traffic_secret
+        hcpp::u8 client_hs_key[16];       // chacha20 keys are 32 bytes —
+        hcpp::u8 server_hs_key[16];       // these are unused slots, keys
+        hcpp::u8 client_key[32];          // live here with 12-byte ivs
+        hcpp::u8 server_key[32];
+        hcpp::u8 client_iv[12];
+        hcpp::u8 server_iv[12];
+        bool valid;
+    };
+
+    // Parse a ServerHello record (exactly one record, no coalescing).
+    // Validates: type 2, cipher suite 0x1303, and extracts the x25519
+    // key share into peer_pub. Returns bytes consumed or 0.
+    hcpp::size_t tls13_parse_server_hello(const hcpp::u8* msg, hcpp::size_t len,
+                                          hcpp::u8 peer_pub[32]) noexcept;
+
+    // Full handshake key derivation once both key shares exist:
+    //   early secret -> handshake secret -> traffic secrets -> keys/ivs.
+    // transcript_hash covers ClientHello..ServerHello.
+    void tls13_derive_handshake_keys(const hcpp::u8 shared_secret[32],
+                                     const hcpp::u8 transcript_hash[32],
+                                     TlsKeys& out) noexcept;
+}
