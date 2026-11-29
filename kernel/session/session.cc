@@ -390,6 +390,16 @@ namespace hype::session {
     }
 
     bool session_frame(hcpp::graphics::Framebuffer& fb) noexcept {
+        if (current_state == SessionState::Greeter) {
+            // Interactive greeter owns the scanout until sign-in: repaint
+            // so the clock stays live and key-driven repaints composite.
+            ui::flowlogin::repaint(fb);
+            return true;
+        }
+        if (current_state == SessionState::Registering) {
+            reg_repaint(fb);
+            return true;
+        }
         if (current_state != SessionState::Locked) {
             return false;
         }

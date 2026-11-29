@@ -6,6 +6,7 @@
 #include "kernel/gfx/hypegfx.h"
 #include "kernel/input/scancode.h"
 #include "kernel/serial.hpp"
+#include "kernel/time/rtc.h"
 #include "kernel/ui/canvas.h"
 #include "kernel/ui/flex.h"
 #include "kernel/ui/huitokens.h"
@@ -227,6 +228,62 @@ namespace hype::ui::flowlogin {
             rui_shade(theme.bg, 8));
         canvas.fill_rect_alpha(screen, canvas.color(theme.scrim),
                                static_cast<hcpp::u8>(theme.scrim_alpha / 3));
+
+        // Clock + date header: large TTF time centered in the upper
+        // third, Windows-11-style, with the date underneath and the
+        // OS brand small at the bottom edge.
+        if (hype::font::hypefont_ready()) {
+            hype::time::RtcTime now{};
+            if (hype::time::rtc_now(now)) {
+                char clock_text[8] = {};
+                clock_text[0] = static_cast<char>('0' + (now.hour / 10) % 10);
+                clock_text[1] = static_cast<char>('0' + now.hour % 10);
+                clock_text[2] = ':';
+                clock_text[3] = static_cast<char>('0' + (now.minute / 10) % 10);
+                clock_text[4] = static_cast<char>('0' + now.minute % 10);
+                clock_text[5] = '\0';
+                const hcpp::u32 clock_px = 64;
+                const hcpp::StringView cv{clock_text, 5};
+                const hcpp::i32 cw = hype::font::text_measure(cv, clock_px);
+                const hcpp::i32 cy = screen.h / 5;
+                draw_text_sdf_styled(canvas, screen.w / 2 - cw / 2, cy, cv,
+                                     canvas.color(theme.fg), clock_px, 96,
+                                     false);
+                static const char* const month_names[] = {
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+                char date_text[24] = {};
+                hcpp::u32 dp = 0;
+                const char* mn = month_names[(now.month > 0 && now.month <= 12)
+                                                 ? now.month - 1 : 0];
+                for (hcpp::u32 i = 0; mn[i] != '\0' && dp + 1 < sizeof(date_text); ++i)
+                    date_text[dp++] = mn[i];
+                date_text[dp++] = ' ';
+                date_text[dp++] = static_cast<char>('0' + (now.day / 10) % 10);
+                date_text[dp++] = static_cast<char>('0' + now.day % 10);
+                date_text[dp] = '\0';
+                const hcpp::u32 date_px = 18;
+                hcpp::size_t dl = 0;
+                while (date_text[dl] != '\0') ++dl;
+                const hcpp::StringView dv{date_text, dl};
+                const hcpp::i32 dw = hype::font::text_measure(dv, date_px);
+                const hcpp::i32 dy = cy + static_cast<hcpp::i32>(
+                    hype::font::text_line_height(clock_px)) + 6;
+                draw_text_sdf_styled(canvas, screen.w / 2 - dw / 2, dy, dv,
+                                     canvas.color(theme.muted_fg), date_px,
+                                     96, false);
+            }
+            const char brand[] = "HypeAI OS";
+            hcpp::size_t bl = 0;
+            while (brand[bl] != '\0') ++bl;
+            const hcpp::StringView bv{brand, bl};
+            const hcpp::u32 brand_px = 14;
+            const hcpp::i32 bw = hype::font::text_measure(bv, brand_px);
+            draw_text_sdf_styled(canvas, screen.w / 2 - bw / 2,
+                                 screen.h - 40, bv,
+                                 canvas.color(theme.muted_fg), brand_px, 96,
+                                 false);
+        }
 
         const Rect window_rect = centered_window(screen, 440, 300);
         tree.layout_root(window_rect);

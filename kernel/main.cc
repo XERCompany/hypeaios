@@ -1111,27 +1111,15 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
     // and can return via the Ctrl+Alt+F1 chord bound below.
     hype::console::fbcon_show(false);
     hype::session::session_begin(framebuffer);
+#ifdef HYPE_SCRIPTED_AUTH
+    // Test-only autologin: CI/qemu harnesses that cannot type skip the
+    // interactive greeter entirely. Interactive sign-in is the default —
+    // the greeter owns the scanout until a real user authenticates.
     hype::session::session_scripted_auth(framebuffer);
+#endif
     hype::input::cursor_poll();
     hype::input::cursor_draw(framebuffer);
-    if (hype::session::session_logged_in()) {
-        hype::input::cursor_erase(framebuffer);
-        const hcpp::u32 shell_wins = hype::win::desk_paint(framebuffer);
-        if (shell_wins > 0) {
-            serial::write("ui shell=painted wins=");
-            serial::write_dec32(shell_wins);
-            serial::write("\r\n");
-            const hcpp::u32 demo_win = hype::win::desk_open_app("GDXFDemo");
-            serial::write("gdxf demo win=");
-            serial::write_line(demo_win != 0 ? "ok" : "fail");
-        } else {
-            serial::write_line("ui shell=failed");
-        }
-    } else {
-        serial::write_line("ui shell=blocked");
-    }
-    hype::input::cursor_poll();
-    hype::input::cursor_draw(framebuffer);
+    bool shell_started = false;
     const bool codec_integrated =
         hype::codec::codec_count() ==
             static_cast<hcpp::size_t>(hype::codec::CodecId::Count) - 1 -
@@ -1174,6 +1162,34 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
         }
         const bool locked = hype::session::session_locked();
         const bool shell_active = hype::session::session_logged_in();
+        if (!shell_started && shell_active) {
+            // Interactive login completed: first desktop paint happens
+            // here (moved out of boot — the greeter owned the screen
+            // until now).
+            shell_started = true;
+            hype::input::cursor_erase(framebuffer);
+            const hcpp::u32 shell_wins = hype::win::desk_paint(framebuffer);
+            serial::write("ui shell=painted wins=");
+            serial::write_dec32(shell_wins);
+            serial::write("\r\n");
+            const hcpp::u32 demo_win = hype::win::desk_open_app("GDXFDemo");
+            serial::write("gdxf demo win=");
+            serial::write_line(demo_win != 0 ? "ok" : "fail");
+            hype::input::cursor_draw(framebuffer);
+        }
+        if (!shell_active && !locked && !fbcon_up) {
+            // Greeter/registration owns the scanout: input hooks repaint
+            // on key events; once a second we repaint so the clock and
+            // any toast animations stay live.
+            static hcpp::u64 greeter_tick = 0;
+            if (loop_ticks - greeter_tick >= 100) {
+                greeter_tick = loop_ticks;
+                hype::session::session_frame(framebuffer);
+            }
+            if (ptr_dirty) {
+                hype::input::cursor_draw(framebuffer);
+            }
+        }
         if (locked) {
             // The lock veil repaints itself on entry and once per RTC
             // minute; session_frame returns true only when it painted.
