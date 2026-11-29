@@ -37,4 +37,11 @@ namespace hype::hxrt {
     bool dbg_click(hcpp::i32 x, hcpp::i32 y) noexcept;
     bool revdbg_selftest() noexcept;
 
+    const HxerHeader* dynamicpipe_app() noexcept;
+    const HxerHeader* audioplayer_app() noexcept;
+    const HxerHeader* audioprovider_app() noexcept;
+    const HxerHeader* audiodevice_app() noexcept;
+    const HxerHeader* shellenginepanel_app() noexcept;
+    const HxerHeader* system_app() noexcept;
+    void dynamicpipe_selftest() noexcept;
 }
