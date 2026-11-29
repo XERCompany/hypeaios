@@ -317,3 +317,15 @@ experience — основы ML-теории), TPU wiki.
 - [x] 1. SBC encoder DSP: analysis filterbank, scalefactors, бит-exact allocation (reference algorithm), joint stereo, crc — структура фрейма верифицирована против референс-декодера побитово
 - [x] 2. OBEX core + OPP push: kernel/bt/obex.cc + opp.cc, loopback roundtrip selftest зелёный в живой загрузке
 - [x] 3. AAC-LC decoder v1: kernel/codecapps/audio/aac.cc — декодирует 20/23 реальных ffmpeg-фреймов, корреляция 0.857 с эталонной синусоидой. Верифицированные исправления: sect_len 5 бит (не 3), imdct нормализация 2/N + фаза N/8, векторные таблицы значений. Гэпы: short windows (3 фрейма тишиной), fine amplitude scaling, escape-последовательности на редких больших значениях
+
+
+### AAC short/transition windows (итерация глубины)
+- eight_short окна реализованы полностью: per-group секции (3-битные
+  инкременты), per-group scalefactors, interleaved spectral layout,
+  реконструкция 8x IMDCT-256 с overlap-add на 448+128*w.
+- start/stop переходные фреймы: парсинг как long, переходные формы окна.
+- ms_used биты по (группа,sfb) — семантика grouping исправлена
+  (bit set = продление группы, проверено по референсу ffmpeg).
+- Результат на реальных ffmpeg-фреймах: 22/23 декодируются,
+  корреляция 0.857 с эталоном. Оставшийся фрейм — сложная multi-group
+  short конфигурация: gap в spectral ordering, следующая итерация.
