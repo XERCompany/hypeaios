@@ -98,9 +98,9 @@ namespace hype {
                     line_b.empty() ? nullptr : line_b.data());
             hcpp::graphics::draw_text(panic_fb, 48, 116, banner.title,
                                       pal.accent, 2);
-            hcpp::graphics::draw_text(panic_fb, 48, 142, banner.subtitle,
+            hcpp::graphics::draw_text(panic_fb, 48, 148, banner.subtitle,
                                       pal.title, 1);
-            hcpp::graphics::draw_text(panic_fb, 48, 158, banner.advice,
+            hcpp::graphics::draw_text(panic_fb, 48, 166, banner.advice,
                                       pal.dim, 1);
 
             hcpp::u32 y = 186;
@@ -170,8 +170,9 @@ namespace hype {
                     y += 14;
                 }
             } else {
-                textprinter::begin(printer, panic_fb, 48, y, pal.title, 1);
-                textprinter::line(printer, banner.subtitle);
+                textprinter::begin(printer, panic_fb, 48, y, pal.dim, 1);
+                textprinter::line(printer,
+                    "no exception frame - panic was raised directly");
                 y = printer.y + 8;
             }
 
