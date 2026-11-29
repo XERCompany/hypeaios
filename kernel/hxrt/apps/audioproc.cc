@@ -13,6 +13,7 @@
 #include "kernel/ui/hyperui.h"
 #include "kernel/ui/theme.h"
 #include "kernel/win/xau.h"
+#include "kernel/win/winman.h"
 
 #include "kernel/hxrt/hxer.h"
 #include "kernel/serial.hpp"
@@ -440,7 +441,16 @@ namespace hype::hxrt {
 
     // Idle-loop pump: move player bursts through the provider into the
     // device ring. Called from the kernel main loop.
+    bool panel_window_opened = false;
+
     void audioproc_pump() noexcept {
+        if (!panel_window_opened) {
+            // Lazy open: by the time the idle loop runs the wm exists.
+            // Position right-of-center; 340x130 fits the volume bar.
+            const hcpp::u32 id = win::wm_open(
+                "ShellEnginePanel", hype::ui::Rect{540, 80, 340, 130});
+            panel_window_opened = id != 0;
+        }
         if (!dev_ready) {
             return;
         }
