@@ -108,7 +108,7 @@ extern "C" void *memset(void *dest, int value, hcpp::size_t n) noexcept;
 
 namespace hcpp { bool crypto_selftest() noexcept; }
 namespace hype::vpn { bool wg_selftest() noexcept; }
-namespace hype::bt { void obex_selftest() noexcept; void opp_selftest() noexcept; }
+namespace hype::bt { void obex_selftest() noexcept; void opp_selftest() noexcept; void avrcp_selftest() noexcept; }
 namespace hype::codec::audio { bool aac_selftest() noexcept; }
 
 namespace {
@@ -400,6 +400,7 @@ namespace {
         report("wg selftest=", hype::vpn::wg_selftest());
         hype::bt::obex_selftest();
         hype::bt::opp_selftest();
+        hype::bt::avrcp_selftest();
         report("aac decode=", hype::codec::audio::aac_selftest());
         video_decode_selftest_ok = hype::video::video_decode_selftest();
         // ZText DEFLATE/zlib/gzip codec (issue #176) — prints the
