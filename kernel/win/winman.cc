@@ -1094,6 +1094,34 @@ namespace hype::win {
             // Win+Ctrl+F4 (or W) deletes the current one and
             // Win+Shift+Left/Right moves the focused window to a
             // neighboring desktop.
+            // Snap Layouts keyboard path (Windows 11 style): Win+Left/
+            // Right snap the focused window to a screen half, Win+Up
+            // maximizes, Win+Down restores or minimizes.
+            if (gui && !ctrl && !input::scancode_shift_active() &&
+                (e.code == key_left || e.code == key_right ||
+                 e.code == key_up || e.code == key_down)) {
+                const hcpp::u32 fid = focused_id();
+                Win* fw = slot_for(fid);
+                if (fw != nullptr) {
+                    if (e.code == key_up) {
+                        wm_set_maximized(fid, true);
+                    } else if (e.code == key_down) {
+                        if (fw->maximized) {
+                            wm_set_maximized(fid, false);
+                        } else {
+                            wm_set_minimized(fid, true);
+                        }
+                    } else {
+                        const SnapZone zone = e.code == key_left
+                                                  ? SnapZone::Left
+                                                  : SnapZone::Right;
+                        set_frame(*fw, zone_rect(zone));
+                        serial::write("win snap=");
+                        serial::write_line(zone_name(zone));
+                    }
+                }
+                return;
+            }
             if (gui && ctrl) {
                 if (e.code == key_left || e.code == key_right) {
                     vdesk_step(e.code == key_right ? 1 : -1);
