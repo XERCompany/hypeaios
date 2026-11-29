@@ -319,6 +319,12 @@ experience — основы ML-теории), TPU wiki.
 - [x] 3. AAC-LC decoder v1: kernel/codecapps/audio/aac.cc — декодирует 20/23 реальных ffmpeg-фреймов, корреляция 0.857 с эталонной синусоидой. Верифицированные исправления: sect_len 5 бит (не 3), imdct нормализация 2/N + фаза N/8, векторные таблицы значений. Гэпы: short windows (3 фрейма тишиной), fine amplitude scaling, escape-последовательности на редких больших значениях
 
 
+### TTA/SHN/Musepack ядра (итерация глубины)
+- Структурные ядра всех трёх форматов live в boot selftests:
+  tta (TTA1 header + frame geometry), shorten (ajkg magic),
+  musepack (sv8/sv7 stream detection).
+- Decode-глубина по той же схеме что wavpack — следующие итерации.
+
 ### WavPack entropy (итерация глубины)
 - Полная цепочка реализована: adaptive median entropy coding, zero-run
   блоки, decorrelation passes (1-8 FIR, 17/18 второго порядка,
