@@ -282,9 +282,27 @@ namespace hype::hxrt {
                 serial::write_line("audiodev=nocodec");
                 return;
             }
-            if (!audio::hda::hda_playback_start(dev_controller, codecs[0].address,
-                                         dev_playback)) {
-                serial::write_line("audiodev=streamfail");
+            // Diagnose which stream stage fails: the boot-time audio
+            // bringup selftest already ran a playback on this controller
+            // and its hardware stream state can conflict with ours.
+            audio::hda::HdaPlayback probe{};
+            probe.codec = codecs[0].address;
+            probe.stream_number = 1;
+            const hcpp::u16 off = 0x80;  // first output stream sd offset typical
+            if (!audio::hda::hda_playback_start(dev_controller,
+                                                codecs[0].address,
+                                                dev_playback)) {
+                serial::write("audiodev=streamfail fmt=");
+                serial::write_dec32(dev_playback.format);
+                serial::write(" off=");
+                serial::write_dec32(dev_playback.stream_offset);
+                serial::write(" pin=");
+                serial::write_dec32(dev_playback.pin_node);
+                serial::write(" dac=");
+                serial::write_dec32(dev_playback.dac_node);
+                serial::write(" bufphys=");
+                serial::write_dec32(dev_playback.buffer_phys);
+                serial::write("\r\n");
                 return;
             }
             dev_ready = true;

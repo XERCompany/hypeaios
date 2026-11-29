@@ -147,21 +147,11 @@ namespace hype::audio {
                 serial::write_line("audio stream=skip");
                 return;
             }
+            // Stream playback is owned by AudioDevice.hxersys — the boot
+            // selftest exercises discovery+verbs only so the first stream
+            // programming belongs to the service.
+            serial::write_line("audio stream=service-owned");
             hda::HdaPlayback playback{};
-            const bool started = hda::hda_playback_start(controller, codecs[0].address, playback);
-            serial::write("audio stream=");
-            serial::write_line(started ? "run" : "fail");
-            if (started) {
-                serial::write("hda path pin=");
-                write_hex8(playback.pin_node);
-                serial::write(" dac=");
-                write_hex8(playback.dac_node);
-                serial::write("\r\n");
-                verify_playback(controller, playback);
-                const bool halted = hda::hda_stream_halt(controller, playback);
-                serial::write("hda halt=");
-                serial::write_line(halted ? "ok" : "fail");
-            }
             hda_selftest2(controller, codecs[0].address, playback);
         }
     }

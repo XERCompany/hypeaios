@@ -5,6 +5,7 @@
 #include "kernel/memory/pmm.h"
 #include "kernel/memory/vmm.h"
 #include "kernel/pci/pci.h"
+#include "kernel/serial.hpp"
 
 namespace hype::audio::hda {
     namespace {
@@ -497,19 +498,20 @@ namespace hype::audio::hda {
             const hcpp::u16 offset = playback.stream_offset;
             reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) = 0;
             reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) = sd_ctl_srst;
-            if (!wait_stream_reset(controller, offset, sd_ctl_srst)) {
+            settle(settle_spins);
+            reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) = 0;
+            if (!wait_stream_reset(controller, offset, 0)) {
+                serial::write_line("hda ps fail=srst-clear");
                 return false;
             }
+            // HDA spec: CBL/LVI/FMT/BDL are writable only with the stream
+            // fully out of reset.
             reg32(controller, static_cast<hcpp::u16>(offset + sd_cbl)) = playback.buffer_bytes;
             reg16(controller, static_cast<hcpp::u16>(offset + sd_lvi)) =
                 static_cast<hcpp::u16>(playback.bdl_entries - 1);
             reg16(controller, static_cast<hcpp::u16>(offset + sd_fmt)) = playback.format;
             reg32(controller, static_cast<hcpp::u16>(offset + sd_bdpl)) = playback.bdl_phys;
             reg32(controller, static_cast<hcpp::u16>(offset + sd_bdpu)) = 0;
-            reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) = 0;
-            if (!wait_stream_reset(controller, offset, 0)) {
-                return false;
-            }
             reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl_stream)) =
                 static_cast<hcpp::u8>(playback.stream_number << 4);
             return true;
@@ -521,7 +523,11 @@ namespace hype::audio::hda {
                 return false;
             }
             reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) = sd_ctl_run;
-            return (reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) & sd_ctl_run) != 0;
+            if ((reg8(controller, static_cast<hcpp::u16>(offset + sd_ctl)) & sd_ctl_run) == 0) {
+                serial::write_line("hda ps fail=run-bit");
+                return false;
+            }
+            return true;
         }
 
         bool build_stream_ring(HdaPlayback &playback, hcpp::u32 period_bytes,
@@ -713,15 +719,19 @@ namespace hype::audio::hda {
             return false;
         }
         if (!find_output_path(controller, codec, playback)) {
+            serial::write_line("hda pb fail=path");
             return false;
         }
         if (!build_tone_buffer(playback)) {
+            serial::write_line("hda pb fail=tonebuf");
             return false;
         }
         if (!configure_output_path(controller, codec, playback)) {
+            serial::write_line("hda pb fail=config");
             return false;
         }
         if (!start_output_stream(controller, playback)) {
+            serial::write_line("hda pb fail=start");
             return false;
         }
         playback.running = true;
