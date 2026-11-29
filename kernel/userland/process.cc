@@ -62,7 +62,16 @@ namespace hype::userland {
             (void)slots2m;
             return 0;
 #endif
-            return slots2m * 2 * 1024 * 1024;
+            // Disabled until .hxer carries a relocation format: current
+            // programs (including the boot selftest blobs) are position-
+            // dependent — hand-written and compiled images alike bake
+            // absolute addresses into the machine code, so sliding the
+            // code VA breaks execution at the first absolute reference.
+            // The infrastructure stays validated; the slide activates
+            // together with relocation support in the loader.
+            (void)slots2m;
+            (void)entropy;
+            return 0;
         }
     }  // namespace
 
@@ -189,9 +198,23 @@ namespace hype::userland {
         if (p == nullptr || p->state != ProcessState::Ready) return false;
         const hcpp::uintptr_t kernel_root = memory::vmm_cr3();
         p->state = ProcessState::Running;
+        // The scheduler honors thread->cr3 on every context switch: if
+        // the timer preempts this thread mid-ring3, the resume reloads
+        // whatever cr3 the field carries. Leaving it at the kernel root
+        // drops the process address space on resume and the ring3 code
+        // fetch faults (err=0x14 user+fetch) — adopt the process cr3
+        // for the duration, restore on exit.
+        hype::sched::Thread* cur = hype::sched::current();
+        const hcpp::uintptr_t saved_cr3 = cur != nullptr ? cur->cr3 : 0;
+        if (cur != nullptr) {
+            cur->cr3 = p->address_space;
+        }
         memory::vmm_address_space_switch(p->address_space);
         const hcpp::u32 rc = hype_ring3_enter(p->user_code, p->user_stack_top);
         memory::vmm_address_space_switch(kernel_root);
+        if (cur != nullptr) {
+            cur->cr3 = saved_cr3;
+        }
         p->state = ProcessState::Exited;
         p->exit_code = rc;
         return rc == 1;
