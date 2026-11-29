@@ -138,6 +138,8 @@ namespace hype::oobe {
         hcpp::u32 focus_field = 0;
         bool has_list = false;
         bool scanning = false;
+        hcpp::u32 scan_start_tick = 0;
+        constexpr hcpp::u32 scan_timeout_ticks = 120;  // ~6s at oobe frame rate
 
         WStep current() noexcept { return queue[queue_pos]; }
 
@@ -209,12 +211,14 @@ namespace hype::oobe {
                     break;
                 case WStep::BtScan:
                     scanning = true;
+                    scan_start_tick = anim_tick;
                     bt::bt_scan_start();
                     scan_refresh();
                     has_list = true;
                     break;
                 case WStep::WifiScan:
                     scanning = true;
+                    scan_start_tick = anim_tick;
                     wifi::wifi_scan_start();
                     scan_refresh();
                     has_list = true;
@@ -544,9 +548,18 @@ namespace hype::oobe {
         ui::raf_pump(anim_tick + 1);
         // scan steps repaint continuously while results stream in;
         // other steps repaint on interaction only (TCG cost)
-        if (scanning && (anim_tick % 30) == 0) {
-            scan_refresh();
-            dirty = true;
+        if (scanning) {
+            if ((anim_tick % 15) == 0) {
+                scan_refresh();
+                dirty = true;
+            }
+            // bounded scan: the window closes even with zero results —
+            // the user is never stuck watching a spinner forever
+            if (anim_tick - scan_start_tick > scan_timeout_ticks) {
+                scanning = false;
+                scan_refresh();
+                dirty = true;
+            }
         }
         // cursor movement alone must trigger a cursor redraw — paint
         // skips the full pass when clean, so draw the sprite directly
