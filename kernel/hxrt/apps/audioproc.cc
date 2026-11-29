@@ -21,13 +21,39 @@ namespace hype::hxrt {
 
     namespace {
 
+        // AudioPlayer wave 2: synthesizes a PCM burst (48 kHz stereo s16,
+        // 440 Hz sine — stands in for decoder output until wav/files land)
+        // and pushes it into the pipe towards AudioProvider.
         void player_entry(AppCtx&) noexcept {
-            // PCM source: decode via HypeAICodecsApps, push frames.
+            pipe_open("audio.out", true);
+            constexpr hcpp::u32 frames = 4096;
+            static hcpp::i16 pcm[frames * 2];
+            hcpp::u32 phase = 0;
+            for (hcpp::u32 i = 0; i < frames; ++i) {
+                phase = (phase + 601) & 0xFFFF;  // 440/48000 in 16.16 fixed point
+                const hcpp::i16 v = phase < 0x8000 ? 6000 : -6000;
+                pcm[i * 2] = v;
+                pcm[i * 2 + 1] = v;
+            }
+            const bool ok = pipe_write("audio.out",
+                reinterpret_cast<const hcpp::u8*>(pcm), frames * 4);
+            serial::write("audioplay=burst ");
+            serial::write_line(ok ? "ok" : "drop");
         }
 
         void provider_entry(AppCtx&) noexcept {
             pipe_open("audio.out", true);
             pipe_open("audio.device", true);
+        }
+
+        // Pump: move whatever the players pushed into the device channel.
+        // Resampling/mixing lands in wave 3 — both ends are 48k s16 stereo.
+        void provider_pump() noexcept {
+            static hcpp::u8 xfer[4096];
+            const hcpp::u32 got = pipe_read("audio.out", xfer, sizeof(xfer));
+            if (got != 0) {
+                pipe_write("audio.device", xfer, got);
+            }
         }
 
         // ---- AudioDevice real hardware path (wave 1) --------------------
@@ -41,19 +67,36 @@ namespace hype::hxrt {
         bool dev_ready = false;
         hcpp::u32 dev_phase = 0;
 
-        void device_feed(hcpp::u32 frames) noexcept {
+        hcpp::u32 dev_write_cursor = 0;
+
+        void device_feed_samples(const hcpp::i16* src, hcpp::u32 count) noexcept {
             hcpp::i16* ring = reinterpret_cast<hcpp::i16*>(
                 static_cast<hcpp::size_t>(dev_playback.buffer_phys));
             const hcpp::u32 total = dev_playback.buffer_bytes / 2;
-            for (hcpp::u32 i = 0; i < frames; ++i) {
-                // 440 Hz at 48 kHz: phase step = 440/48000 of a full turn,
-                // approximated in 16.16 fixed point (65536*440/48000 = 601).
-                dev_phase = (dev_phase + 601) & 0xFFFF;
-                const bool up = dev_phase < 0x8000;
-                const hcpp::i16 sample = up ? 1600 : -1600;
-                ring[(i * 2) % total] = sample;
-                ring[(i * 2 + 1) % total] = sample;
+            for (hcpp::u32 i = 0; i < count; ++i) {
+                ring[(dev_write_cursor + i) % total] = src[i];
             }
+            dev_write_cursor = (dev_write_cursor + count) % total;
+        }
+
+        // Drain pipe PCM into the ring; fill with a quiet reference tone
+        // when nothing is queued so the stream never underruns.
+        void device_feed(hcpp::u32 frames) noexcept {
+            static hcpp::u8 queued[4096];
+            const hcpp::u32 got = pipe_read("audio.device", queued, sizeof(queued));
+            if (got != 0) {
+                device_feed_samples(reinterpret_cast<const hcpp::i16*>(queued),
+                                    got / 2);
+                return;
+            }
+            static hcpp::i16 tone[512];
+            for (hcpp::u32 i = 0; i < 512; i += 2) {
+                dev_phase = (dev_phase + 601) & 0xFFFF;
+                const hcpp::i16 v = dev_phase < 0x8000 ? 1600 : -1600;
+                tone[i] = v;
+                tone[i + 1] = v;
+            }
+            device_feed_samples(tone, 512);
         }
 
         void device_entry(AppCtx&) noexcept {
@@ -112,6 +155,9 @@ namespace hype::hxrt {
         AppCtx ctx{};
         provider_entry(ctx);
         device_entry(ctx);
+        player_entry(ctx);
+        provider_pump();
+        device_feed(512);
     }
 
     const HxerHeader* audioplayer_app() noexcept {
