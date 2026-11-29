@@ -12,6 +12,7 @@
 #include "kernel/time/rtc.h"
 #include "kernel/time/tz.h"
 #include "kernel/ui/canvas.h"
+#include "kernel/ui/raf.h"
 #include "kernel/ui/hyperui.h"
 #include "kernel/ui/huitokens.h"
 #include "kernel/ui/text_render.h"
@@ -543,6 +544,17 @@ namespace hype::oobe {
 
     }  // namespace
 
+    namespace {
+        // raf-driven background animation: scrolls the neon grid and
+        // requests the repaint — re-registers itself every frame,
+        // exactly the Chromium animation loop pattern
+        void bg_anim_frame(hcpp::u64, void*) noexcept {
+            ++anim_tick;
+            dirty = true;
+            ui::raf_request(bg_anim_frame, nullptr);
+        }
+    }
+
     bool oobe_needed() noexcept {
         return !cfg::settings_get_bool("oobe.done");
     }
@@ -554,6 +566,7 @@ namespace hype::oobe {
         queue_pos = 0;
         active = true;
         enter_step();
+        ui::raf_request(bg_anim_frame, nullptr);
         serial::write_line("oobe begin=language");
     }
 
@@ -567,6 +580,7 @@ namespace hype::oobe {
         // happens inside paint() so the pointer never leaves trails
         input::cursor_erase(fb);
         input::cursor_poll();
+        ui::raf_pump(anim_tick + 1);
         // scan steps repaint continuously while results stream in;
         // other steps repaint on interaction only (TCG cost)
         if (scanning && (anim_tick % 30) == 0) {
