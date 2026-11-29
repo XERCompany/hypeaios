@@ -153,6 +153,8 @@ namespace hype::codec::audio {
             int max_sfb = 0;
             int num_groups = 0;
             int num_windows = 0;
+            int group_len[8] = {};
+            int window_sequence = 0;  // 0 long, 2 eight_short
             hcpp::u8 cb[8][64];       // codebook per group/sfb
             int sf[8][64];            // scalefactors
             hcpp::u8 ms_used[8][64];  // ms mask for cpe
@@ -201,70 +203,119 @@ namespace hype::codec::audio {
         };
 
         void decode_spectrum(BitReader& br, ChannelState& ch,
-                             const hcpp::u16* swb, int num_swb) noexcept {
-            (void)num_swb;
+                             const hcpp::u16* swb_long,
+                             const hcpp::u16* swb_short) noexcept {
             for (int i = 0; i < 1024; ++i) ch.spec[i] = 0.f;
+            const bool is_short = ch.window_sequence == 2;
+            // walk groups; for short windows coefficients interleave
+            // by window inside each (group,sfb) section
+            int win_base = 0;  // first window index of current group
             for (int g = 0; g < ch.num_groups; ++g) {
+                const int glen = is_short ? ch.group_len[g] : 1;
                 for (int sfb = 0; sfb < ch.max_sfb; ++sfb) {
                     const hcpp::u8 cb = ch.cb[g][sfb];
                     if (cb == 0 || cb > 11) continue;
                     const int bk = cb - 1;
                     const int dim = book_dim[bk];
-                    const int width = swb[sfb + 1] - swb[sfb];
-                    const int base = swb[sfb];
                     const float* vec = vec_for[bk];
                     const int count = book_count[bk];
-                    for (int w = 0; w + dim <= width; w += dim) {
-                        const int idx = huff_decode(br, spectral_codes[bk],
-                                                    spectral_bits[bk], count);
-                        if (idx < 0) { return; }
-                        // quantized magnitudes straight from the vector
-                        // table — already inverse-quantizer shaped
-                        float vals[4];
-                        int nnz = 0;
-                        bool esc[4] = {false, false, false, false};
-                        for (int j = 0; j < dim; ++j) {
-                            vals[j] = vec[idx * dim + j];
-                            // escape detection compares raw digits —
-                            // the vector table holds x^(4/3)-scaled
-                            // magnitudes so equality there is wrong
-                            bool is_max = false;
-                            if (book_escape_digit[bk] != 0) {
-                                const int mod = book_escape_digit[bk] + 1;
-                                const int dj = j == 0 ? idx / mod : idx % mod;
-                                is_max = dj == book_escape_digit[bk];
+                    if (!is_short) {
+                        const int width = swb_long[sfb + 1] - swb_long[sfb];
+                        const int base = swb_long[sfb];
+                        for (int w = 0; w + dim <= width; w += dim) {
+                            const int idx = huff_decode(br, spectral_codes[bk],
+                                                        spectral_bits[bk], count);
+                            if (idx < 0) return;
+                            float vals[4];
+                            int nnz = 0;
+                            bool esc[4] = {};
+                            for (int j = 0; j < dim; ++j) {
+                                vals[j] = vec[idx * dim + j];
+                                bool is_max = false;
+                                if (book_escape_digit[bk] != 0) {
+                                    const int mod = book_escape_digit[bk] + 1;
+                                    const int dj = j == 0 ? idx / mod : idx % mod;
+                                    is_max = dj == book_escape_digit[bk];
+                                }
+                                esc[j] = is_max;
+                                if (vals[j] != 0.f || is_max) ++nnz;
                             }
-                            esc[j] = is_max;
-                            if (vals[j] != 0.f || is_max) ++nnz;
+                            hcpp::u32 signbits = 0;
+                            if (book_unsigned[bk] && nnz != 0)
+                                signbits = br.bits(static_cast<hcpp::u8>(nnz));
+                            int sbpos = nnz - 1;
+                            for (int j = 0; j < dim; ++j) {
+                                float v = vals[j];
+                                if (book_unsigned[bk] && (v != 0.f || esc[j])) {
+                                    if ((signbits >> sbpos) & 1) v = -v;
+                                    --sbpos;
+                                }
+                                if (esc[j]) {
+                                    int ones = 0;
+                                    while (br.bits(1) != 0 && ones < 9) ++ones;
+                                    const int ext = ones + 4;
+                                    hcpp::u32 extra = br.bits(static_cast<hcpp::u8>(ext));
+                                    const float mag = static_cast<float>((1u << ext) + extra);
+                                    v = v < 0.f ? -mag : mag;
+                                }
+                                if (base + w + j < 1024)
+                                    ch.spec[base + w + j] = v;
+                            }
                         }
-                        // unsigned books carry nnz sign bits after the
-                        // codeword, one per nonzero coefficient in order
-                        hcpp::u32 signbits = 0;
-                        if (book_unsigned[bk] && nnz != 0)
-                            signbits = br.bits(static_cast<hcpp::u8>(nnz));
-                        int sbpos = nnz - 1;
-                        for (int j = 0; j < dim; ++j) {
-                            float v = vals[j];
-                            if (book_unsigned[bk] && (v != 0.f || esc[j])) {
-                                if ((signbits >> sbpos) & 1) v = -v;
-                                --sbpos;
+                    } else {
+                        // short windows: for each window in the group,
+                        // decode the sfb band coefficients — ordering
+                        // is section-major, then window, then bin
+                        const int width = swb_short[sfb + 1] - swb_short[sfb];
+                        const int band = swb_short[sfb];
+                        for (int win = 0; win < glen; ++win) {
+                            for (int w = 0; w + dim <= width; w += dim) {
+                                const int idx = huff_decode(br, spectral_codes[bk],
+                                                            spectral_bits[bk], count);
+                                if (idx < 0) return;
+                                float vals[4];
+                                int nnz = 0;
+                                bool esc[4] = {};
+                                for (int j = 0; j < dim; ++j) {
+                                    vals[j] = vec[idx * dim + j];
+                                    bool is_max = false;
+                                    if (book_escape_digit[bk] != 0) {
+                                        const int mod = book_escape_digit[bk] + 1;
+                                        const int dj = j == 0 ? idx / mod : idx % mod;
+                                        is_max = dj == book_escape_digit[bk];
+                                    }
+                                    esc[j] = is_max;
+                                    if (vals[j] != 0.f || is_max) ++nnz;
+                                }
+                                hcpp::u32 signbits = 0;
+                                if (book_unsigned[bk] && nnz != 0)
+                                    signbits = br.bits(static_cast<hcpp::u8>(nnz));
+                                int sbpos = nnz - 1;
+                                for (int j = 0; j < dim; ++j) {
+                                    float v = vals[j];
+                                    if (book_unsigned[bk] && (v != 0.f || esc[j])) {
+                                        if ((signbits >> sbpos) & 1) v = -v;
+                                        --sbpos;
+                                    }
+                                    if (esc[j]) {
+                                        int ones = 0;
+                                        while (br.bits(1) != 0 && ones < 9) ++ones;
+                                        const int ext = ones + 4;
+                                        hcpp::u32 extra = br.bits(static_cast<hcpp::u8>(ext));
+                                        const float mag = static_cast<float>((1u << ext) + extra);
+                                        v = v < 0.f ? -mag : mag;
+                                    }
+                                    // coefficient lives in window
+                                    // (win_base+win) at band+w+j
+                                    const int pos = (win_base + win) * 128 +
+                                                    band + w + j;
+                                    if (pos < 1024) ch.spec[pos] = v;
+                                }
                             }
-                            // escape magnitude extension for books 9-11
-                            if (esc[j]) {
-                                // count leading 1 bits then terminator 0
-                                int ones = 0;
-                                while (br.bits(1) != 0 && ones < 9) ++ones;
-                                const int ext = ones + 4;
-                                hcpp::u32 extra = br.bits(static_cast<hcpp::u8>(ext));
-                                const float mag = static_cast<float>(
-                                    (1u << ext) + extra);
-                                v = v < 0.f ? -mag : mag;
-                            }
-                            if (base + w + j < 1024)
-                                ch.spec[base + w + j] = v;
                         }
                     }
                 }
+                win_base += glen;
             }
         }
 
@@ -344,28 +395,77 @@ namespace hype::codec::audio {
                 const hcpp::u8 wseq =
                     static_cast<hcpp::u8>(br.bits(2));
                 br.bits(1);                       // window shape
-                if (wseq != 0) return 0;
-                max_sfb = static_cast<int>(br.bits(6));
-                br.bits(1);                       // predictor absent (lc)
+                if (wseq == 0) {
+                    max_sfb = static_cast<int>(br.bits(6));
+                    br.bits(1);                   // predictor absent (lc)
+                    for (int sc = 0; sc < slots; ++sc) {
+                        ch[sc].max_sfb = max_sfb;
+                        ch[sc].num_groups = 1;
+                        ch[sc].num_windows = 1;
+                        ch[sc].group_len[0] = 1;
+                        ch[sc].window_sequence = 0;
+                    }
+                } else if (wseq == 2) {
+                    // eight_short: 4-bit max_sfb then 7 grouping bits;
+                    // bit set means the NEXT window starts a new group
+                    max_sfb = static_cast<int>(br.bits(4));
+                    hcpp::u8 group_bits = static_cast<hcpp::u8>(br.bits(7));
+                    // grouping bits: bit SET extends the current
+                    // group by one window, bit CLEAR closes it and
+                    // starts a new one (reference-verified semantics)
+                    int glen[8] = {};
+                    int groups = 1;
+                    glen[0] = 1;
+                    for (int w = 0; w < 7; ++w) {
+                        if ((group_bits >> (6 - w)) & 1)
+                            ++glen[groups - 1];
+                        else {
+                            ++groups;
+                            glen[groups - 1] = 1;
+                        }
+                    }
+                    for (int sc = 0; sc < slots; ++sc) {
+                        ch[sc].max_sfb = max_sfb;
+                        ch[sc].num_groups = groups;
+                        ch[sc].num_windows = 8;
+                        ch[sc].window_sequence = 2;
+                        for (int gi = 0; gi < 8; ++gi) ch[sc].group_len[gi] = glen[gi];
+                    }
+                } else {
+                    // start(1)/stop(3) transition frames parse exactly
+                    // like long windows: 6-bit max_sfb, no grouping —
+                    // only the reconstruction window shape differs
+                    max_sfb = static_cast<int>(br.bits(6));
+                    br.bits(1);
+                    for (int sc = 0; sc < slots; ++sc) {
+                        ch[sc].max_sfb = max_sfb;
+                        ch[sc].num_groups = 1;
+                        ch[sc].num_windows = 1;
+                        ch[sc].group_len[0] = 1;
+                        ch[sc].window_sequence = wseq;
+                    }
+                }
             }
-            const int num_groups = 1, num_windows = 1;
-            for (int sc = 0; sc < slots; ++sc) {
-                ch[sc].max_sfb = max_sfb;
-                ch[sc].num_groups = num_groups;
-                ch[sc].num_windows = num_windows;
-            }
+            const int num_groups = ch[0].num_groups;
+            const int num_windows = ch[0].num_windows;
+            max_sfb = ch[0].max_sfb;
+            (void)num_groups; (void)num_windows;
             int ms_mask = 0;
             if (cpe && common_window) {
                 ms_mask = static_cast<int>(br.bits(2));
                 ch[0].ms_mask = ms_mask;
                 ch[1].ms_mask = ms_mask;
-                if (ms_mask == 1)
-                    for (int sfb = 0; sfb < max_sfb && sfb < 64; ++sfb) {
-                        const hcpp::u8 u =
-                            static_cast<hcpp::u8>(br.bits(1));
-                        ch[0].ms_used[0][sfb] = u;
-                        ch[1].ms_used[0][sfb] = u;
-                    }
+                if (ms_mask == 1) {
+                    // ms_used bits exist per (group,sfb) — count is
+                    // num_groups * max_sfb for short windows
+                    for (int g = 0; g < ch[0].num_groups; ++g)
+                        for (int sfb = 0; sfb < max_sfb && sfb < 64; ++sfb) {
+                            const hcpp::u8 u =
+                                static_cast<hcpp::u8>(br.bits(1));
+                            ch[0].ms_used[g][sfb] = u;
+                            ch[1].ms_used[g][sfb] = u;
+                        }
+                }
             }
 
             // per-channel: global_gain -> sections -> scalefactors
@@ -390,24 +490,25 @@ namespace hype::codec::audio {
                         ch[1].max_sfb : max_sfb;
                 }
 
-                // section data: (cb, len) pairs; len in 3 bits with
-                // 5-bit escape continuations for long runs
-                {
+                // section data per group; length increments are
+                // 5 bits long-window / 3 bits short-window, chaining
+                // on the all-ones value
+                for (int g = 0; g < ch[sc].num_groups; ++g) {
                     int sfb = 0;
                     const int ms = ch[sc].max_sfb;
+                    const int lbits = ch[sc].window_sequence == 2 ? 3 : 5;
+                    const int lmax = (1 << lbits) - 1;
                     while (sfb < ms) {
                         hcpp::u8 cb = static_cast<hcpp::u8>(br.bits(4));
-                        // long windows: 5-bit length increments, the
-                        // max value 31 chains further increments
-                        int incr = static_cast<int>(br.bits(5));
+                        int incr = static_cast<int>(br.bits(static_cast<hcpp::u8>(lbits)));
                         int len = incr;
-                        while (incr == 31) {
-                            incr = static_cast<int>(br.bits(5));
+                        while (incr == lmax) {
+                            incr = static_cast<int>(br.bits(static_cast<hcpp::u8>(lbits)));
                             len += incr;
                         }
                         if (len < 1) len = 1;
                         for (int l = 0; l < len && sfb + l < 64; ++l)
-                            ch[sc].cb[0][sfb + l] = cb;
+                            ch[sc].cb[g][sfb + l] = cb;
                         sfb += len;
                     }
                 }
@@ -416,18 +517,19 @@ namespace hype::codec::audio {
                 // first diff applies against global_gain directly
                 {
                     int prev = global_gain;
-                    for (int sfb = 0; sfb < ch[sc].max_sfb; ++sfb) {
-                        const hcpp::u8 cb = ch[sc].cb[0][sfb];
-                        if (cb == 0) {
-                            ch[sc].sf[0][sfb] = prev;
-                            continue;
+                    for (int g = 0; g < ch[sc].num_groups; ++g)
+                        for (int sfb = 0; sfb < ch[sc].max_sfb; ++sfb) {
+                            const hcpp::u8 cb = ch[sc].cb[g][sfb];
+                            if (cb == 0) {
+                                ch[sc].sf[g][sfb] = prev;
+                                continue;
+                            }
+                            const int diff = huff_decode(br, aac_sf_codes,
+                                                         aac_sf_bits, 121);
+                            if (diff < 0) return 0;
+                            prev = prev + diff - 60;
+                            ch[sc].sf[g][sfb] = prev;
                         }
-                        const int diff = huff_decode(br, aac_sf_codes,
-                                                     aac_sf_bits, 121);
-                        if (diff < 0) return 0;
-                        prev = prev + diff - 60;
-                        ch[sc].sf[0][sfb] = prev;
-                    }
                 }
 
                 // pulse / tns / gain control presence flags — lc uses
@@ -459,16 +561,35 @@ namespace hype::codec::audio {
                 if (br.bits(1)) return 0;
 
                 // spectral data for this channel
-                decode_spectrum(br, ch[sc], aac_swb_long,
-                                ch[sc].max_sfb + 1);
-                // apply scalefactor gain per band
-                for (int sfb = 0; sfb < ch[sc].max_sfb; ++sfb) {
-                    if (ch[sc].cb[0][sfb] == 0) continue;
-                    const float g = pow2_sf(ch[sc].sf[0][sfb]);
-                    const int lo = aac_swb_long[sfb];
-                    const int hi = aac_swb_long[sfb + 1];
-                    for (int i = lo; i < hi && i < 1024; ++i)
-                        ch[sc].spec[i] *= g;
+                decode_spectrum(br, ch[sc], aac_swb_long, aac_swb_short);
+                // apply scalefactor gain per band — short windows
+                // apply per (group,sfb) across the interleaved layout
+                if (ch[sc].window_sequence == 2) {
+                    int win_base = 0;
+                    for (int g = 0; g < ch[sc].num_groups; ++g) {
+                        const int glen = ch[sc].group_len[g];
+                        for (int sfb = 0; sfb < ch[sc].max_sfb; ++sfb) {
+                            if (ch[sc].cb[g][sfb] == 0) continue;
+                            const float gain = pow2_sf(ch[sc].sf[g][sfb]);
+                            const int lo = aac_swb_short[sfb];
+                            const int hi = aac_swb_short[sfb + 1];
+                            for (int win = 0; win < glen; ++win)
+                                for (int i = lo; i < hi; ++i) {
+                                    const int pos = (win_base + win) * 128 + i;
+                                    if (pos < 1024) ch[sc].spec[pos] *= gain;
+                                }
+                        }
+                        win_base += glen;
+                    }
+                } else {
+                    for (int sfb = 0; sfb < ch[sc].max_sfb; ++sfb) {
+                        if (ch[sc].cb[0][sfb] == 0) continue;
+                        const float g = pow2_sf(ch[sc].sf[0][sfb]);
+                        const int lo = aac_swb_long[sfb];
+                        const int hi = aac_swb_long[sfb + 1];
+                        for (int i = lo; i < hi && i < 1024; ++i)
+                            ch[sc].spec[i] *= g;
+                    }
                 }
             }
 
@@ -490,21 +611,67 @@ namespace hype::codec::audio {
 
             // --- imdct + window + overlap-add ---
             for (int s = 0; s < slots; ++s) {
-                float time[2048];
-                imdct(ch[s].spec, time, 2048);
-                for (int i = 0; i < 1024; ++i) {
-                    const float w = sine_win(i, 2048);
-                    const float cur = time[i] * w;
-                    const float v = cur + dec.overlap[s][i];
-                    if (static_cast<hcpp::size_t>(i) < cap) {
-                        float c = v;
-                        if (c > 32000.f) c = 32000.f;
-                        if (c < -32000.f) c = -32000.f;
-                        pcm_out[info.channels == 2 ? i * 2 + s : i] =
-                            static_cast<hcpp::i16>(c);
+                if (ch[s].window_sequence == 2) {
+                    // 8 short windows: imdct-256 each, positioned at
+                    // 448 + 128*w in the 2048 reconstruction buffer,
+                    // short sine windows, overlap-added into frame
+                    float frame[2048] = {};
+                    for (int w = 0; w < 8; ++w) {
+                        float time[256];
+                        imdct(ch[s].spec + w * 128, time, 256);
+                        const int off = 448 + 128 * w;
+                        for (int i = 0; i < 256; ++i)
+                            frame[off + i] += time[i] * sine_win(i, 256);
                     }
-                    dec.overlap[s][i] = time[i + 1024] *
-                        sine_win(i + 1024, 2048);
+                    for (int i = 0; i < 1024; ++i) {
+                        const float v = frame[i] + dec.overlap[s][i];
+                        if (static_cast<hcpp::size_t>(i) < cap) {
+                            float c = v;
+                            if (c > 32000.f) c = 32000.f;
+                            if (c < -32000.f) c = -32000.f;
+                            pcm_out[info.channels == 2 ? i * 2 + s : i] =
+                                static_cast<hcpp::i16>(c);
+                        }
+                        dec.overlap[s][i] = frame[i + 1024];
+                    }
+                } else {
+                    float time[2048];
+                    imdct(ch[s].spec, time, 2048);
+                    // window shape by sequence: long sine plain, or the
+                    // start/stop transition shapes — long slope on one
+                    // side, flat-448, then short-slope 128, flat rest.
+                    // (shapes per spec reconstruction facts)
+                    const int seq = ch[s].window_sequence;
+                    for (int i = 0; i < 2048; ++i) {
+                        float w;
+                        if (seq == 1) {
+                            // start: rising long half, flat, short fall
+                            if (i < 1024) w = sine_win(i, 2048);
+                            else if (i < 1472) w = 1.f;
+                            else if (i < 1600) w = sine_win((i - 1472) + 128, 256);
+                            else w = 0.f;
+                        } else if (seq == 3) {
+                            // stop: time-reverse of start
+                            if (i < 448) w = 0.f;
+                            else if (i < 576) w = sine_win((i - 448), 256);
+                            else if (i < 1024) w = 1.f;
+                            else w = sine_win(i, 2048);
+                        } else {
+                            w = sine_win(i, 2048);
+                        }
+                        time[i] *= w;
+                    }
+                    for (int i = 0; i < 1024; ++i) {
+                        const float v = time[i] + dec.overlap[s][i];
+                        if (static_cast<hcpp::size_t>(i) < cap) {
+                            float c = v;
+                            if (c > 32000.f) c = 32000.f;
+                            if (c < -32000.f) c = -32000.f;
+                            pcm_out[info.channels == 2 ? i * 2 + s : i] =
+                                static_cast<hcpp::i16>(c);
+                        }
+                        dec.overlap[s][i] = time[i + 1024];
+                    }
                 }
             }
             nch += slots;
