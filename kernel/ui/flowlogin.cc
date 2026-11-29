@@ -249,7 +249,21 @@ namespace hype::ui::flowlogin {
                 const hcpp::u32 clock_px = 64;
                 const hcpp::StringView cv{clock_text, 5};
                 const hcpp::i32 cw = hype::font::text_measure(cv, clock_px);
-                const hcpp::i32 cy = screen.h / 5;
+                // Adaptive clock placement: the header block must never
+                // collide with the centered sign-in card (the avatar
+                // straddles the card's top edge, so reserve its radius).
+                // On short screens (768p and below) h/5 pushes the date
+                // straight into the avatar — clamp the block above the
+                // card instead.
+                const hcpp::i32 card_top =
+                    (screen.h - 340) / 2;
+                const hcpp::i32 clock_h = static_cast<hcpp::i32>(
+                    hype::font::text_line_height(clock_px));
+                const hcpp::i32 block_h = clock_h + 6 + 24;  // clock+gap+date
+                hcpp::i32 cy = screen.h / 5;
+                const hcpp::i32 max_cy = card_top - 24 - block_h - 12;
+                if (cy > max_cy) cy = max_cy;
+                if (cy < 16) cy = 16;
                 draw_text_sdf_styled(canvas, screen.w / 2 - cw / 2, cy, cv,
                                      canvas.color(theme.primary), clock_px, 96,
                                      false);
