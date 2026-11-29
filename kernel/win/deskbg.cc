@@ -712,6 +712,31 @@ namespace hype::win {
         if (eff_h > wall_h) eff_h = wall_h;
         const hcpp::u32 off_x = (wall_w - eff_w) / 2;
         const hcpp::u32 off_y = (wall_h - eff_h) / 2;
+        // Fast path: wallpaper pre-rendered at exactly scanout size
+        // (lazy_grow makes this the common case) — the mapping is the
+        // identity, so copy whole rows instead of per-pixel resampling.
+        // Wall pixels are 0xRRGGBB, matching XRGB little-endian u32.
+        const bool identity = eff_w == fw && eff_h == fh && off_x == 0 &&
+                              off_y == 0 && fb.bits_per_pixel() == 32 &&
+                              fb.encode_rgb(255, 0, 0) == 0xFF0000u;
+        if (identity) {
+            const hcpp::u32 x0 = static_cast<hcpp::u32>(area.x);
+            const hcpp::u32 w = static_cast<hcpp::u32>(area.w);
+            for (hcpp::u32 y = static_cast<hcpp::u32>(area.y);
+                 y < static_cast<hcpp::u32>(area.bottom()); ++y) {
+                const hcpp::u32* row =
+                    wall_px + static_cast<hcpp::size_t>(y) * wall_w + x0;
+                volatile hcpp::u8* dst =
+                    fb.base() + static_cast<hcpp::size_t>(y) * fb.pitch() +
+                    static_cast<hcpp::size_t>(x0) * 4;
+                hcpp::u32* d = const_cast<hcpp::u32*>(
+                    reinterpret_cast<volatile const hcpp::u32*>(dst));
+                for (hcpp::u32 c = 0; c < w; ++c) {
+                    d[c] = row[c];
+                }
+            }
+            return true;
+        }
         for (hcpp::u32 y = static_cast<hcpp::u32>(area.y);
              y < static_cast<hcpp::u32>(area.bottom()); ++y) {
             const hcpp::u32 sy = off_y + (y * eff_h) / fh;

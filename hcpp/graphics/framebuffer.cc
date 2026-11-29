@@ -93,11 +93,36 @@ namespace hcpp::graphics {
         if (y + height > height_) {
             height = height_ - y;
         }
+        if (width == 0 || height == 0) {
+            return;
+        }
 
-        for (u32 row = 0; row < height; ++row) {
-            for (u32 column = 0; column < width; ++column) {
-                put_pixel(x + column, y + row, color);
+        // Fast path: bounds are already clipped, write rows directly with
+        // no per-pixel checks — the hot path of all compositing.
+        volatile u8* row = base_ + static_cast<size_t>(y) * pitch_ +
+                           static_cast<size_t>(x) * bytes_per_pixel();
+        if (bits_per_pixel_ == 32) {
+            for (u32 r = 0; r < height; ++r) {
+                volatile u32* px = reinterpret_cast<volatile u32*>(row);
+                for (u32 c = 0; c < width; ++c) {
+                    px[c] = color;
+                }
+                row += pitch_;
             }
+            return;
+        }
+        const u8 b0 = static_cast<u8>(color);
+        const u8 b1 = static_cast<u8>(color >> 8);
+        const u8 b2 = static_cast<u8>(color >> 16);
+        for (u32 r = 0; r < height; ++r) {
+            volatile u8* px = row;
+            for (u32 c = 0; c < width; ++c) {
+                px[0] = b0;
+                px[1] = b1;
+                px[2] = b2;
+                px += 3;
+            }
+            row += pitch_;
         }
     }
 

@@ -120,6 +120,38 @@ namespace hype::ui {
         target_.decode_rgb(color, src_red, src_green, src_blue);
         const hcpp::u32 blend = alpha;
         const hcpp::u32 inverse = 255 - blend;
+        // Fast path for 8-bit-per-channel formats (the desktop XRGB case):
+        // blend straight in memory, one pass per row, no per-pixel
+        // get/put/encode/decode round trips.
+        const bool fast32 = target_.bits_per_pixel() == 32 &&
+            target_.encode_rgb(255, 0, 0) == 0xFF0000u &&
+            target_.encode_rgb(0, 255, 0) == 0xFF00u &&
+            target_.encode_rgb(0, 0, 255) == 0xFFu;
+        if (fast32) {
+            const hcpp::u32 w = static_cast<hcpp::u32>(clipped.w);
+            const hcpp::u32 h = static_cast<hcpp::u32>(clipped.h);
+            volatile hcpp::u8* row =
+                target_.base() +
+                static_cast<hcpp::size_t>(clipped.y) * target_.pitch() +
+                static_cast<hcpp::size_t>(clipped.x) * 4;
+            for (hcpp::u32 r = 0; r < h; ++r) {
+                volatile hcpp::u32* px = reinterpret_cast<volatile hcpp::u32*>(row);
+                for (hcpp::u32 c = 0; c < w; ++c) {
+                    const hcpp::u32 dst = px[c];
+                    // +127 rounding: match plot_blend/text paths so alpha
+                    // composites do not drift dark on repeated blends.
+                    const hcpp::u32 blue =
+                        (src_blue * blend + (dst & 0xFF) * inverse + 127) / 255;
+                    const hcpp::u32 green =
+                        (src_green * blend + ((dst >> 8) & 0xFF) * inverse + 127) / 255;
+                    const hcpp::u32 red =
+                        (src_red * blend + ((dst >> 16) & 0xFF) * inverse + 127) / 255;
+                    px[c] = (dst & 0xFF000000u) | (red << 16) | (green << 8) | blue;
+                }
+                row += target_.pitch();
+            }
+            return;
+        }
         for (hcpp::i32 row = clipped.y; row < clipped.bottom(); ++row) {
             for (hcpp::i32 column = clipped.x; column < clipped.right(); ++column) {
                 const hcpp::u32 dst = target_.get_pixel(static_cast<hcpp::u32>(column),
@@ -128,8 +160,6 @@ namespace hype::ui {
                 hcpp::u8 dst_green = 0;
                 hcpp::u8 dst_blue = 0;
                 target_.decode_rgb(dst, dst_red, dst_green, dst_blue);
-                // +127 rounding: match plot_blend/text paths so alpha
-                // composites do not drift dark on repeated blends.
                 const hcpp::u8 red = static_cast<hcpp::u8>(
                     (src_red * blend + dst_red * inverse + 127) / 255);
                 const hcpp::u8 green = static_cast<hcpp::u8>(
