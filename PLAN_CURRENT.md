@@ -319,6 +319,33 @@ experience — основы ML-теории), TPU wiki.
 - [x] 3. AAC-LC decoder v1: kernel/codecapps/audio/aac.cc — декодирует 20/23 реальных ffmpeg-фреймов, корреляция 0.857 с эталонной синусоидой. Верифицированные исправления: sect_len 5 бит (не 3), imdct нормализация 2/N + фаза N/8, векторные таблицы значений. Гэпы: short windows (3 фрейма тишиной), fine amplitude scaling, escape-последовательности на редких больших значениях
 
 
+## Волна 4 исследования (2026-11-29 вечер)
+Прочитано: Generative AI (генеративные модели текста/аудио/кода —
+нейровокодеры и аудио-LM в дальнюю очередь ML-линии), Audio signal
+processing, Psychoacoustics (маскировка/ATH/Bark — фундамент качества
+кодеков), DSP-процессоры (MAC-архитектуры — ориентир для hcpp/dsp
+примитивов), Bluetooth SIG, Audio over IP (RTP/ACIP contribution
+links), Broadcasting, WorldCast (AoIP кодеки для радио), Crosstalk
+(межканальные помехи — crosstalk cancellation в DSP цепочку),
+Record producer, CVE (процесс отслеживания уязвимостей для
+security-политики ОС).
+
+### Внедрено по волне
+- kernel/net/rtp.cc — RTP транспорт (rfc 3550): build/parse пакетов,
+  extension headers, G.711 PCMU companding — audio-over-ip фундамент,
+  стык с rtsp-клиентом. live: rtp selftest=ok.
+- kernel/codecapps/audio/psycho.cc — психоакустические примитивы:
+  ATH таблица 25 critical bands, bark scale, triangular spreading
+  masking — для masking-margin bit allocation в aac/sbc итерациях.
+  live: psycho selftest=ok.
+
+### В очередь по волне
+- crosstalk cancellation фильтр в dsp цепочку (stereo widening safe)
+- применение psycho masking в aac/sbc allocation (качество кодеков)
+- rtp+rtsp интеграция: приём аудио-потока в a2dp pipeline
+- cve-tracking процесс для дизайн-решений ядра (docs)
+- generative audio (neural vocoder) — дальняя ML-линия
+
 ### SBC decoder (итерация глубины)
 - Полный decode path: bitstream unpack, spec crc8 (poly 0x07 init
   0x0F — заодно исправлен многовековой баг encoder'а: crc считался
