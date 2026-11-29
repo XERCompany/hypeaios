@@ -251,7 +251,7 @@ namespace hype::ui::flowlogin {
                 const hcpp::i32 cw = hype::font::text_measure(cv, clock_px);
                 const hcpp::i32 cy = screen.h / 5;
                 draw_text_sdf_styled(canvas, screen.w / 2 - cw / 2, cy, cv,
-                                     canvas.color(theme.fg), clock_px, 96,
+                                     canvas.color(theme.primary), clock_px, 96,
                                      false);
                 static const char* const month_names[] = {
                     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -289,7 +289,7 @@ namespace hype::ui::flowlogin {
                                  false);
         }
 
-        const Rect window_rect = centered_window(screen, 440, 300);
+        const Rect window_rect = centered_window(screen, 480, 340);
         // Card backing: elevated surface + hairline border + soft shadow,
         // painted beneath the widget tree so controls sit on a clearly
         // separated surface regardless of their own backgrounds.

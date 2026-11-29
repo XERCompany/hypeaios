@@ -84,45 +84,50 @@ namespace hype::ui {
         // near-white primary buttons, single #2563EB accent. Elevation
         // is carried by the two-stop shadow scale + the 1px light top
         // edge (Type-3 hybrid).
+        // Cyberpunk palette (user directive 2026-11-29, styled after the
+        // death-screen design): deep black surfaces, neon cyan primary
+        // accent, magenta-red danger neon, cyan-tinted hairlines and
+        // text. High-tech low-life: color comes from neon edges and
+        // glyphs, never from fills.
         static const Theme theme{
-            .bg = 0x0B0B0E,
-            .fg = 0xFAFAFA,
-            .card = 0x141418,
-            .card_fg = 0xFAFAFA,
-            .surface_sunk = 0x0E0E12,
-            .primary = 0xF5F5F5,
-            .primary_fg = 0x111318,
-            .secondary = 0x1B1B22,
-            .destructive = 0xEF4444,
-            .destructive_soft = 0xEF4444,
+            .bg = 0x050508,
+            .fg = 0xD8E6EA,
+            .card = 0x0C0C14,
+            .card_fg = 0xD8E6EA,
+            .surface_sunk = 0x07070C,
+            .primary = 0x00E5FF,
+            .primary_fg = 0x041014,
+            .secondary = 0x12121C,
+            .destructive = 0xFF2A6D,
+            .destructive_soft = 0xFF2A6D,
             .destructive_soft_alpha = 36,  // ~14%
-            .success = 0x22C55E,
-            .warning = 0xEAB308,
-            .muted = 0x16161C,
-            .muted_fg = 0xA1A1AA,
-            .border = 0x26262C,
-            .border_strong = 0x3A3A44,
-            .ring = 0x3B82F6,
+            .success = 0x05FFA1,
+            .warning = 0xFFE500,
+            .muted = 0x101018,
+            .muted_fg = 0x6B7F88,
+            .border = 0x1C2A33,
+            .border_strong = 0x2D4450,
+            .ring = 0x00E5FF,
             .ring_alpha = 140,             // ~55%
-            .accent = 0x2563EB,
-            .accent_fg = 0xFFFFFF,
-            .accent_hover = 0x3B82F6,
-            .accent_active = 0x1D4ED8,
-            .accent_soft = 0x3B82F6,
-            .accent_soft_alpha = 46,       // ~18%
+            .accent = 0x00E5FF,
+            .accent_fg = 0x041014,
+            .accent_hover = 0x4DEFFF,
+            .accent_active = 0x00B8CC,
+            .accent_soft = 0x00E5FF,
+            .accent_soft_alpha = 32,       // ~12%
             .scrim = 0x000000,
             .scrim_alpha = 140,            // ~55%
-            .top_edge_alpha = 18,          // ~7% white top edge
+            .top_edge_alpha = 22,          // neon top edge slightly stronger
             .shadow = 0x000000,
-            .chart = {0x3B82F6, 0x22C55E, 0xEAB308, 0xEF4444, 0xA855F7},
-            .spacing_xs = 2,
-            .spacing_sm = 4,
-            .spacing_md = 8,
-            .spacing_lg = 16,
-            .radius_xs = 4,
-            .radius_sm = 6,
-            .radius_md = 8,
-            .radius_lg = 12,
+            .chart = {0x00E5FF, 0x05FFA1, 0xFFE500, 0xFF2A6D, 0xB537F2},
+            .spacing_xs = 4,
+            .spacing_sm = 8,
+            .spacing_md = 12,
+            .spacing_lg = 20,
+            .radius_xs = 2,   // cyberpunk: angular, near-sharp corners
+            .radius_sm = 3,
+            .radius_md = 4,
+            .radius_lg = 6,
             .text_size = 13,
             .font = nullptr,
             .hard_shadow = false,
