@@ -77,6 +77,7 @@
 #include "kernel/session/session.h"
 #include "kernel/svc/revsvc.h"
 #include "kernel/time/rtc.h"
+#include "kernel/oobe/oobe.h"
 #include "kernel/ui/deskbar.h"
 #include "kernel/ui/screenshot.h"
 #include "kernel/ui/selftest.h"
@@ -1110,7 +1111,15 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
     // from here; the console keeps capturing serial into its scrollback
     // and can return via the Ctrl+Alt+F1 chord bound below.
     hype::console::fbcon_show(false);
-    hype::session::session_begin(framebuffer);
+    // First-run OOBE wizard: before any greeter/registration the machine
+    // must be personalized (language, timezone, audio, network, user,
+    // vpn, identity). Runs once; "oobe.done" in settings gates re-entry.
+    const bool oobe_run = hype::oobe::oobe_needed();
+    if (oobe_run) {
+        hype::oobe::oobe_begin(framebuffer);
+    } else {
+        hype::session::session_begin(framebuffer);
+    }
 #ifdef HYPE_SCRIPTED_AUTH
     // Test-only autologin: CI/qemu harnesses that cannot type skip the
     // interactive greeter entirely. Interactive sign-in is the default —
@@ -1177,7 +1186,25 @@ extern "C" void hype_kernel_main(BootInfo *boot_info) noexcept {
             serial::write_line(demo_win != 0 ? "ok" : "fail");
             hype::input::cursor_draw(framebuffer);
         }
-        if (!shell_active && !locked && !fbcon_up) {
+        static bool oobe_was_active = false;
+        if (oobe_was_active && !hype::oobe::oobe_active()) {
+            // OOBE just finished — hand the machine to the sign-in flow.
+            oobe_was_active = false;
+            hype::session::session_begin(framebuffer);
+        }
+        if (hype::oobe::oobe_active()) {
+            oobe_was_active = true;
+            hype::oobe::oobe_frame(framebuffer);
+            while (hype::input::keyring_count() != 0) {
+                const char key = hype::input::keyring_pop();
+                if (key == 0) break;
+                hype::oobe::oobe_handle_char(key);
+            }
+            if (ptr_dirty) {
+                hype::input::cursor_draw(framebuffer);
+            }
+        }
+        if (!shell_active && !locked && !fbcon_up && !hype::oobe::oobe_active()) {
             // Greeter keyboard input: keyring ascii is pumped here, in
             // main-loop context — never in the key IRQ, because the
             // greeter repaints the full screen per key.
