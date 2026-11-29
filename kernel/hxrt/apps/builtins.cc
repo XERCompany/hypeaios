@@ -36,6 +36,7 @@ namespace hype::hxrt {
         hxrt_register(shellenginepanel_app());
         hxrt_register(system_app());
         dynamicpipe_selftest();
+        audioproc_autostart();
     }
 
 }
