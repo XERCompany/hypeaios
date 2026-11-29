@@ -7,7 +7,7 @@ namespace hype::bt {
             for (hcpp::size_t i = 0; i < n; ++i) dd[i] = 0;
         }
 
-        // SBC frame CRC-8 (poly 0x07, init 0x00) over header bytes.
+        // SBC frame CRC-8 (poly 0x07, init 0x0F — spec facts).
         hcpp::u8 crc8_byte(hcpp::u8 crc, hcpp::u8 v) noexcept {
             crc ^= v;
             for (int b = 0; b < 8; ++b)
@@ -17,7 +17,7 @@ namespace hype::bt {
         }
 
         hcpp::u8 crc8(const hcpp::u8* data, hcpp::size_t len) noexcept {
-            hcpp::u8 crc = 0;
+            hcpp::u8 crc = 0x0F;
             for (hcpp::size_t i = 0; i < len; ++i)
                 crc = crc8_byte(crc, data[i]);
             return crc;
@@ -71,7 +71,7 @@ namespace hype::bt {
         // blocks 16 = 3 << 4
         h |= static_cast<hcpp::u8>(3 << 4);
         // channel mode: joint stereo = 1, stereo = 2
-        h |= static_cast<hcpp::u8>((enc.cfg.joint_stereo ? 1 : 2) << 2);
+        h |= static_cast<hcpp::u8>((enc.cfg.joint_stereo ? 3 : 2) << 2);
         // allocation loudness = 0, subbands 8 = 1
         h |= static_cast<hcpp::u8>((sb == 8 ? 1 : 0));
         out[1] = h;
@@ -398,7 +398,7 @@ namespace {
                 const hcpp::u32 dst = 16 + b;
                 stream[dst / 8] |= static_cast<hcpp::u8>(v << (7 - (dst % 8)));
             }
-            hcpp::u8 crc = 0;
+            hcpp::u8 crc = 0x0F;
             for (hcpp::u32 b = 0; b < 16 + tail_bits; b += 8)
                 crc = crc8_byte(crc, stream[b / 8]);
             out[3] = crc;
