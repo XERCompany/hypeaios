@@ -30,6 +30,8 @@ namespace hype::hxrt {
 
     namespace {
 
+        hcpp::u16 master_volume_q8 = 256;  // unity gain, panel-controlled
+
         // AudioPlayer: scans HYPEOS://U/music for audio files, decodes the
         // first one through HypeAICodecsApps (codec_probe -> codec_decode
         // dispatch: wav/mp3/flac/ogg/vorbis/aiff/alac/adpcm/midi/mod/xm —
@@ -379,6 +381,11 @@ namespace hype::hxrt {
                         pipe_write("audio.ctl",
                             reinterpret_cast<const hcpp::u8*>("VOL+"), 4);
                     }
+                    // Digital side of the same control: the provider mix
+                    // scales by panel volume so the change is audible
+                    // even before the codec amp verbs land.
+                    master_volume_q8 =
+                        static_cast<hcpp::u16>(panel_volume_pct * 256 / 100);
                     hype::win::xau_invalidate(win, nullptr);
                     return 0;
                 }
