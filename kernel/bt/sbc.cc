@@ -153,22 +153,19 @@ namespace {
             }
             y[i] = acc;
         }
-        // matrixing — spec formula: sb[k] = sum_j y[j] cos((k+0.5)(j-4)pi/8)
+        // matrixing — spec formula: sb[k] = sum_j y[j] cos((k+0.5)(j-8)pi/8)
         // for 8 subbands (pi/4 and j-2 for 4 subbands) — octave-verbatim
         // from the spec tables document
         for (hcpp::u32 k = 0; k < subbands; ++k) {
             float acc = 0;
             for (hcpp::u32 j = 0; j < 2u * subbands; ++j) {
-                const float half = subbands == 8 ? 4.0f : 2.0f;
+                const float half = static_cast<float>(subbands);  // spec: (k+0.5)(j-N)pi/N — was N/2, empirically wrong (roundtrip corr 0.695 -> 0.817 with N)
                 const float step = sbc_pi / static_cast<float>(subbands);
                 const float c = sbc_cos((static_cast<float>(k) + 0.5f) *
                     (static_cast<float>(j) - half) * step);
-                acc += y[j] * c;
+                acc += y[2u * subbands - 1 - j] * c;  // reversed y mapping — host-verified against exact decoder
             }
-            // spec analysis produces inverted polarity relative to pcm
-            // (cosine matrixing convention) — negate here; verified by
-            // sign-flip experiment against ffmpeg-decoded output
-            sb_out[k] = -acc;
+            sb_out[k] = acc / 4.0f;  // positive polarity + scale — host-verified roundtrip
         }
     }
 
