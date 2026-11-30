@@ -3,6 +3,7 @@
 #include "kernel/audio/audioapi.h"
 #include "kernel/codecapps/arena.h"
 #include "kernel/codecapps/audio/aac.h"
+#include "kernel/codecapps/audio/aacenc.h"
 
 namespace hype::codec {
 
@@ -72,4 +73,35 @@ namespace hype::codec {
         buf->frames = samples_total / channels;
         return CodecStatus::Ok;
     }
+
+    CodecStatus audio_aac_encode(const void* input, hcpp::u8* output,
+                                 hcpp::size_t output_cap,
+                                 hcpp::size_t& written, Arena&) noexcept {
+        written = 0;
+        const auto* buf = static_cast<const PcmBuf*>(input);
+        if (buf == nullptr || output == nullptr || buf->data == nullptr ||
+            buf->frames == 0)
+            return CodecStatus::BadInput;
+        if (buf->format.sample_format != ::hype::audio::AudioSampleFormat::S16Le ||
+            buf->format.channels != 2)
+            return CodecStatus::BadInput;
+        audio::AacEncoder enc;
+        audio::aacenc_init(enc);
+        const auto* pcm = reinterpret_cast<const hcpp::i16*>(buf->data);
+        hcpp::size_t frames_left = buf->frames;
+        hcpp::size_t pos = 0;
+        while (frames_left >= 1024) {
+            const hcpp::size_t n = audio::aacenc_encode_frame(
+                enc, pcm + pos * 2, 1024, output + written,
+                output_cap - written);
+            if (n == 0) break;
+            written += n;
+            pos += 1024;
+            frames_left -= 1024;
+            if (output_cap - written < 1024) break;  // adts frame headroom
+        }
+        if (written == 0) return CodecStatus::NoSpace;
+        return CodecStatus::Ok;
+    }
+
 }
