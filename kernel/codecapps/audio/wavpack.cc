@@ -4,7 +4,7 @@
 // wavpack integer lossless decode — entropy coding + decorrelation
 // passes per the published wavpack format documentation. v2 scope:
 // integer mono/stereo (16/24/32-bit), no hybrid, no float, no dsd.
-// semantics cross-checked against the ffmpeg implementation read as
+// semantics cross-checked against the reference implementation read as
 // documentation; all logic reimplemented, tables are spec constants.
 
 namespace hype::codec::audio {

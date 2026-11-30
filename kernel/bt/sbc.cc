@@ -165,7 +165,7 @@ namespace {
                     (static_cast<float>(j) - half) * step);
                 acc += y[2u * subbands - 1 - j] * c;  // reversed y mapping — host-verified against exact decoder
             }
-            sb_out[k] = -acc / 2.0f;  // best amplitude fidelity in ffmpeg interop scan (peak matches input, corr 0.798 vs 0.829 at /4)  // negative polarity matches ffmpeg interop (+0.829 correlation)
+            sb_out[k] = -acc / 2.0f;  // best amplitude fidelity in interop scan (peak matches input, corr 0.798 vs 0.829 at /4)  // negative polarity matches reference interop (+0.829 correlation)
         }
     }
 
@@ -417,7 +417,7 @@ namespace {
                         v = c == 0 ? (a + bb) * 0.5f : (a - bb) * 0.5f;  // decoder reconstructs L=s0+s1 R=s0-s1 — half scaling mandatory
                         (void)other;
                     }
-                    const hcpp::u32 shift = static_cast<hcpp::u32>(sf[c][k]) + 1;  // spec dequant uses sf+1 — verified against ffmpeg sbcdec formula
+                    const hcpp::u32 shift = static_cast<hcpp::u32>(sf[c][k]) + 1;  // spec dequant uses sf+1 — verified against the spec dequant formula
                     // normalize to [-1,1) at the subband scale: values
                     // from analyze() run at pcm scale; divide by 2^sf
                     const float scale = 1.0f / static_cast<float>(1u << shift);

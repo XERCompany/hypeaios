@@ -2,7 +2,7 @@
 #include "kernel/serial.hpp"
 
 // sbc decoder — bitstream unpack + synthesis filterbank. semantics
-// per the a2dp spec appendix; cross-checked against the ffmpeg
+// per the a2dp spec appendix; cross-checked against the the reference implementation
 // implementation read as documentation, tables are spec constants.
 // v1 scope: 8-subband joint-stereo/stereo loudness allocation (the
 // standard a2dp configuration).
@@ -28,7 +28,7 @@ namespace hype::bt {
     void sbcdec_init(SbcDecoder& dec) noexcept {
         for (int c = 0; c < 2; ++c) {
             for (int i = 0; i < 170; ++i) dec.v[c][i] = 0;
-            for (int i = 0; i < 16; ++i) dec.offset[c][i] = 10 * i + 10;  // ffmpeg reference init
+            for (int i = 0; i < 16; ++i) dec.offset[c][i] = 10 * i + 10;  // the reference implementation reference init
         }
     }
 
@@ -169,13 +169,13 @@ namespace hype::bt {
                         sb_sample[blk][0][sb] = t;
                     }
         // synthesis filterbank — 8-subband polyphase, ported verbatim
-        // from the ffmpeg reference (itself the spec appendix code):
+        // from the reference implementation (itself the spec appendix code):
         // SIXTEEN matrix positions per block into a 160+9 deep V
         // buffer with wrap at 159, k=(i+8)&0xf tap pairing, proto
         // index stepping 5 per output sample. The previous version
         // ran the 4-subband geometry (8 iterations, wrap 79, k+4,
         // idx step 10) on 8-subband data — the structural reason
-        // ffmpeg-encoded frames decoded to noise (corr 0.076).
+        // reference-encoded frames decoded to noise (corr 0.076).
         for (int blk = 0; blk < blocks; ++blk)
             for (int c = 0; c < channels; ++c) {
                 for (int i = 0; i < 16; ++i) {

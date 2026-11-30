@@ -295,14 +295,14 @@ value is IPTV/DVB content — defer until a video codec exists.
 ### YUV4MPEG (y4m) — not registered, propose `kernel/video/y4m.cc`
 ASCII header line `YUV4MPEG2 W… H… F…:… I… A… C420jpeg` then per-frame `FRAME\n` +
 raw planar YUV. Trivial → XS; doubles as the test-vector format for `videoyuv.cc`
-color conversion. *Refs:* mjpegtools yuv4mpeg spec (wiki.linuxquestions / ffmpeg docs).
+color conversion. *Refs:* mjpegtools yuv4mpeg spec (wiki.linuxquestions / the reference implementation docs).
 
 ### H.264 — probe only — **future/XL**
 Annex-B NAL stream `00 00 00 01` + SPS/PPS/slice; CAVLC/CABAC entropy, 4×4/16×16 intra
 prediction, quarter-pel MC, in-loop deblocking, DPB management. Spec free (ITU-T H.264)
 but a conformant decoder is the biggest single item on this page. *Refs:* **h264bsd**
 (baseline-profile decoder, ~20k LOC, Nokia Apache-style license) is the smallest
-real-world reference; FFmpeg `h264` ~50k+. Keep probe, XL.
+real-world reference; reference `h264` ~50k+. Keep probe, XL.
 
 ### Also probed / noted: MPEG-1/2 video (`videomp2.cc` partial — 16×16 MB, DCT, VLC
 tables; finishing = L), FLV tags (S demux), MPEG-PS (S), ASF/WMV (out of scope).
@@ -445,7 +445,7 @@ while decode returns `Unsupported`.
   EBML RFC 8794; <https://www.webmproject.org/docs/container/>.
 - MPEG-TS/PS: ISO 13818-1; <https://wiki.multimedia.cx/index.php/MPEG-2_Transport_Stream>.
 - H.264: ITU-T H.264 (free); h264bsd reference.
-- Y4M: mjpegtools/ffmpeg `yuv4mpeg` docs.
+- Y4M: mjpegtools/the reference implementation `yuv4mpeg` docs.
 - ZIP/GZIP/TAR: PKWARE APPNOTE.TXT; RFC 1952; POSIX ustar;
   miniz <https://github.com/richgel999/miniz> (PD/MIT, tinfl ~550 LOC);
   puff.c (zlib contrib, zlib license).

@@ -55,7 +55,7 @@ card→device→subdevice; `audio_probe() -> cards`; `card.pcm_open(fmt{rate,bit
 
 ## ALAC
 
-Reference decoder: https://github.com/macosforge/alac (`ALACDecoder.cpp`, Apache-2.0) and FFmpeg `libavcodec/alac.c`. Needs: 24/36B `ALACSpecificConfig` cookie, bitreader, Rice/Golomb residual decode, FIR predictor, stereo decorrelation. ~1.5k LOC for raw-packet decoder.
+Reference decoder: https://github.com/macosforge/alac (`ALACDecoder.cpp`, Apache-2.0) and reference `libavcodec/alac.c`. Needs: 24/36B `ALACSpecificConfig` cookie, bitreader, Rice/Golomb residual decode, FIR predictor, stereo decorrelation. ~1.5k LOC for raw-packet decoder.
 
 ## WAV/PCM
 

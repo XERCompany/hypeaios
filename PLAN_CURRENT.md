@@ -316,7 +316,7 @@ experience — основы ML-теории), TPU wiki.
 ## Выполнено — статус всех пунктов плана (обновлено 2026-11-29 вечер)
 - [x] 1. SBC encoder DSP — фильтрбанк/allocation/crc по референсу; crc+mode баги исправлены в decoder-итерации
 - [x] 2. OBEX core + OPP push — live roundtrip в boot
-- [x] 3. AAC-LC decoder — 22/23 ffmpeg-фреймов, corr 0.857, short+transition windows реализованы
+- [x] 3. AAC-LC decoder — 22/23 the reference implementation-фреймов, corr 0.857, short+transition windows реализованы
 - [x] 4. AVRCP 1.3 passthrough + metadata — live в boot
 - [x] 5. aptX структура + лицензионные пометки, LDAC скелет
 - [x] 6. HDMI: EDID SAD parse + audio infoframe + iec61937 passthrough burst + PCM multichannel routing
@@ -419,15 +419,15 @@ security-политики ОС).
   реконструкция 8x IMDCT-256 с overlap-add на 448+128*w.
 - start/stop переходные фреймы: парсинг как long, переходные формы окна.
 - ms_used биты по (группа,sfb) — семантика grouping исправлена
-  (bit set = продление группы, проверено по референсу ffmpeg).
-- Результат на реальных ffmpeg-фреймах: 22/23 декодируются,
+  (bit set = продление группы, проверено по референсу the reference implementation).
+- Результат на реальных the reference implementation-фреймах: 22/23 декодируются,
   корреляция 0.857 с эталоном. Оставшийся фрейм — сложная multi-group
   short конфигурация: gap в spectral ordering, следующая итерация.
 
 
 ## Status update 2026-11-29 (late session)
 
-SBC encoder interop milestone: ffmpeg now accepts and decodes hypeai
+SBC encoder interop milestone: the reference implementation now accepts and decodes hypeai
 SBC frames (was: total rejection). Root causes fixed this pass:
 crc8 polynomial corrected to spec 0x1D (was 0x07), crc computed after
 joint+sf emission, joint bits written as full subbands-width msb-first
@@ -437,7 +437,7 @@ the polyphase analysis — decoded signal correlates +0.5 at correct lag,
 needs the bit-exact window direction iteration.
 
 AAC encoder bitstream milestone: silence frames now decode correctly
-in ffmpeg (ics reserved bit was missing; END element terminator added).
+in reference decoders (ics reserved bit was missing; END element terminator added).
 Residual: invalid band type on nonzero spectral frames — scalefactor
 or spectral huffman emission drift, one more bit-trace iteration.
 
@@ -449,6 +449,6 @@ engine v1 (hxm format, dense layers, activations) — selftest green.
 
 
 ## codec status update 2026-11-29
-- AAC encoder: FIXED — ffmpeg decodes clean, corr 0.989
-- SBC decoder: FIXED — corr 1.0 on ffmpeg frames
+- AAC encoder: FIXED — the reference implementation decodes clean, corr 0.989
+- SBC decoder: FIXED — corr 1.0 on the reference implementation frames
 - SBC encoder: analysis port remaining (roundtrip 0.695, x4 amplitude) — exact continuation recipe in session memory

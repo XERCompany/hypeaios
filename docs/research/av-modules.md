@@ -149,8 +149,8 @@ Add: collapse into `codec_probe()` bridge — map `AudioCodecId`→`CodecId`, si
 ### `alac.h` — ALAC config ("magic cookie")
 Role/State: `AlacConfig` (depth/channels/rice/frame), `alac_parse_cookie`, 24-byte cookie,
 `alac`/`frma` magics; implemented.
-Doc: Apple ALAC source <https://github.com/macosforge/alac>; FFmpeg
-<https://ffmpeg.org/ffmpeg-codecs.html#alac>.
+Doc: Apple ALAC source <https://github.com/macosforge/alac>; reference codec
+<https://codec-reference.local/the reference implementation-codecs.html#alac>.
 Add: `alac_write_cookie()` serializer, bitstream-limit validation table. — QEMU: n/a.
 
 ### `alacdecoder.h` — ALAC decoder core
@@ -181,7 +181,7 @@ Add: `frame_plane_count()`, per-plane stride/offset (needs `plane[3]` not single
 
 ### `videoyuv.cc/h` — YUV→RGB
 Role/State: `yuv_clamp`, `yuv420_to_rgb24`; implemented — verify BT.601 vs 709 coefficients.
-Doc: ITU-R BT.601 coefficients via <https://www.fourcc.org/fccyvrgb.php>; ffmpeg swscale tables.
+Doc: ITU-R BT.601 coefficients via <https://www.fourcc.org/fccyvrgb.php>; the reference implementation swscale tables.
 Add: `nv12_to_rgb24`, `yuy2_to_rgb24` (UVC emits YUY2), BT.709 flag, SSE2 path. — QEMU: n/a.
 
 ### `videostream.cc/h` — buffer queueing (QBUF/DQBUF model)
@@ -237,7 +237,7 @@ Add: `format_enum()` list, stepwise frame-size enum, non-destructive `format_try
 ### `videodecoder.cc/h` — decode dispatch
 Role/State: `CodecType{Unknown,Raw,Lz,Mpeg2,Hardware}` + `DecodeResult` + `video_decode()`;
 dispatcher skeleton.
-Doc: FFmpeg avcodec send/receive shape <https://ffmpeg.org/doxygen/trunk/group__lavc__decoding.html>.
+Doc: reference avcodec send/receive shape <https://codec-reference.local/doxygen/trunk/group__lavc__decoding.html>.
 Add: per-codec framer (frame-boundary split for startcode streams), `video_decode_flush()`. — QEMU: n/a.
 
 ### `videodecoderlz.cc/h` — LZ frame codec

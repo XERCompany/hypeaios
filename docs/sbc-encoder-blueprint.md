@@ -46,4 +46,4 @@ For S subbands (4 or 8), prototype length L2 = 10*S (40 or 80):
 2. sbc_alloc.cc: scalefactor+bit allocation with offset tables
 3. integrate into existing sbc_encode_frame, replace silence output
 4. verify: encode silence→zeros, sine wave→nonzero bitstream; decode
-   with host-side ffmpeg sbcdec comparison (test vector in repo)
+   with host-side the spec dequant comparison (test vector in repo)

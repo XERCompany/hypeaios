@@ -89,7 +89,7 @@ namespace hype::codec::audio {
         // spec table 4.5.4.1 — 44100/48000 Hz long windows, 49 bands.
         // was previously a hand-invented 48-band table diverging after
         // 188 — decoders count coefficients per THEIR table, so every
-        // nonzero frame desynchronized ("invalid band type" in ffmpeg)
+        // nonzero frame desynchronized ("invalid band type" in reference decoders)
         const hcpp::u16 swb_long[50] = {
             0,4,8,12,16,20,24,28,32,36,40,48,56,64,72,80,88,96,108,
             120,132,144,160,176,196,216,240,264,292,320,352,384,416,
@@ -225,7 +225,7 @@ namespace hype::codec::audio {
         w.put(1, 3);   // cpe
         w.put(0, 4);   // tag
         w.put(1, 1);   // common window
-        // ics_info bit order per spec/ffmpeg decode_ics_info:
+        // ics_info bit order per spec reference decode_ics_info:
         // reserved(1) + window_sequence(2) + window_shape(1)
         w.put(0, 1);   // ics reserved bit — mandatory, was missing
         w.put(0, 2);   // window sequence: only long
