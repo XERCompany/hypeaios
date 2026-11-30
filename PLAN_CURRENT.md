@@ -481,3 +481,17 @@ the no-reference-codecs rule. Blocked on authoring an independent
 encoder mirror — the toggle inverse mapping is underdetermined without
 the spec. Decision: codec stays experimental, encoder roundtrip mirror
 is the next concrete step when resumed.
+
+## wave wrap (2026-11-30 late)
+
+- btsession glue: avdtp signaling chain (discover/set-config/open/
+  start/suspend) drives a2dp sink states, responses fifo for peer.
+  bt audio path now end-to-end structurally complete.
+- HxSmart: first hcpp/ml consumer — embedded .hxm 4->4->2 dense network
+  scores bt audio configs, xau app with score bars.
+- sbc encoder scalefactor calibration final: sf-1 is the empirical
+  optimum (scan: offrow1 -0.53, sf+1 -0.81, sf-2 0.70; sf-1 wins on
+  both corr 0.818 and amplitude 8333 vs input 8000). codec line closed
+  at interop 0.82 — residual gap is redistribution micro-details,
+  documented as diminishing returns.
+- greeter i18n wired: sign-in/user-label/method-hints all localized.
