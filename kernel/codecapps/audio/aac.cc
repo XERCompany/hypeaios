@@ -116,6 +116,21 @@ namespace hype::codec::audio {
             return sum;
         }
 
+        // double-precision cosine for imdct phase arguments: they reach
+        // thousands of radians where float range reduction destroys the
+        // phase entirely (same failure class as the encoder mdct had)
+        double cosd_t(double x) noexcept {
+            while (x > 3.14159265358979) x -= 6.283185307179586;
+            while (x < -3.14159265358979) x += 6.283185307179586;
+            const double x2 = x * x;
+            double term = 1.0, sum = 1.0;
+            for (int k = 1; k < 12; ++k) {
+                term *= -x2 / ((2 * k - 1) * (2 * k));
+                sum += term;
+            }
+            return sum;
+        }
+
         // imdct n/2 spectral -> n time samples (slow direct form —
         // honest v1; fft optimization is a documented later step)
         void imdct(const float* spec, float* time, int n) noexcept {
@@ -123,13 +138,13 @@ namespace hype::codec::audio {
             const int n2 = n / 2;
             const float scale = 2.f / n;
             for (int i = 0; i < n; ++i) {
-                float acc = 0.f;
+                double acc = 0.0;
                 for (int k = 0; k < n2; ++k) {
-                    const float phase = 6.28318531f / n *
-                        (i + 0.5f + n / 8.0f) * (k + 0.5f);
-                    acc += spec[k] * cosf_t(phase);
+                    const double phase = 6.283185307179586 / n *
+                        (i + 0.5 + n / 8.0) * (k + 0.5);
+                    acc += spec[k] * cosd_t(phase);
                 }
-                time[i] = acc * scale;
+                time[i] = static_cast<float>(acc * scale);
             }
         }
 

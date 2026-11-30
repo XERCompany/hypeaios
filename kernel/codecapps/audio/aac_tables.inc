@@ -1,3 +1,5 @@
+#ifndef AAC_TABLES_INC
+#define AAC_TABLES_INC
 // AAC LC Huffman spectral tables — ISO/IEC 14496-3 tables (spec facts)
 static const hcpp::u16 aac_cb1_codes[81] = {
     0x7f8,0x1f1,0x7fd,0x3f5,0x068,0x3f0,0x7f7,0x1ec,0x7f5,0x3f1,0x072,0x3f4,0x074,0x011,0x076,0x1eb,
@@ -466,3 +468,5 @@ static const float aac_vec10[578] = {
     64.0,27.4731418,64.0,30.5673509,64.0,33.7419917,64.0,36.9931811,
     64.0,64.0,
 };
+
+#endif

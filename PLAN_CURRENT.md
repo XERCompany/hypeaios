@@ -495,3 +495,18 @@ is the next concrete step when resumed.
   at interop 0.82 — residual gap is redistribution micro-details,
   documented as diminishing returns.
 - greeter i18n wired: sign-in/user-label/method-hints all localized.
+
+## aac decoder depth trace (2026-11-30 late) — IN PROGRESS
+roundtrip harness: kernel encoder -> kernel decoder, no external refs.
+encoder externally verified (0.989) so roundtrip isolates decoder bugs.
+- FIXED: decoder imdct used float trig on phase args reaching ~6400 rad —
+  same failure class as encoder mdct had; now double-precision cosd_t with
+  proper 2pi reduction. strictly-more-correct math, no regression.
+- transform pair bisect PASSES: pure window+mdct -> imdct+window+overlap
+  roundtrip corr 0.844 (sine, alignment -1024) — analysis/synthesis chain
+  is structurally sound.
+- bitstream layer is the remaining bottleneck: full-path corr 0.218,
+  amplitude 1.92x input. symptoms fit section/huffman coefficient-count
+  misalignment (amplitude roughly right, shape destroyed). next step:
+  bit-tracer comparing encoder sectioning/book-choice vs decoder parse.
+- harness: /tmp/aactest/{xform_test.cc,aacrt.cc,enc_tu.cc,dec_tu.cc,stubs.inc}
