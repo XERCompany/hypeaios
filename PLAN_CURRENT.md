@@ -467,3 +467,17 @@ engine v1 (hxm format, dense layers, activations) — selftest green.
   from all sources and docs 2026-11-30; implementations self-contained.
 - remaining for real hardware: l2cap media channel plumbing + hci
   wiring (no bt hardware in qemu to verify against).
+
+## wavpack entropy bit-trace — status (2026-11-30)
+
+Decoder structure complete (entropy + decorrelation + joint stereo).
+Audit findings: get_tail truncated-binary verified correct (k is
+inclusive-max, count = k+1; verified k=1/2 cases by hand); dead loop
+in get_tail is harmless. The one/zero toggle semantics (implicit t=0
+after even unary) cannot be verified against public documentation —
+wavpack.com file-format PDF covers metadata layout only, the entropy
+coder details exist only in reference source which is out of scope per
+the no-reference-codecs rule. Blocked on authoring an independent
+encoder mirror — the toggle inverse mapping is underdetermined without
+the spec. Decision: codec stays experimental, encoder roundtrip mirror
+is the next concrete step when resumed.
