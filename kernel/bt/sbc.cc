@@ -245,7 +245,7 @@ namespace {
                 hcpp::u32 ip = static_cast<hcpp::u32>(peak);
                 hcpp::u8 sfv = 0;
                 while (ip != 0) { ip >>= 1; ++sfv; }
-                sf[c][k] = sfv;
+                sf[c][k] = sfv > 0 ? sfv - 1 : 0;  // empirical optimum: interop corr 0.798->0.818, amplitude closest to input
             }
 
         // 3. bit allocation — exact reference algorithm (loudness):
