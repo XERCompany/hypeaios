@@ -452,3 +452,18 @@ engine v1 (hxm format, dense layers, activations) — selftest green.
 - AAC encoder: FIXED — the reference implementation decodes clean, corr 0.989
 - SBC decoder: FIXED — corr 1.0 on the reference implementation frames
 - SBC encoder: analysis port remaining (roundtrip 0.695, x4 amplitude) — exact continuation recipe in session memory
+
+## A2DP media plane (2026-11-30) — DONE both roles
+
+- sink: kernel/bt/a2dp.cc — rtp media depacketize (cc/csrc/ext aware),
+  sbc frame walk via spec length formula (joint stereo pair-bitpool),
+  decode into 16k-frame pcm ring, pullmix source at negotiated rate.
+- source: pcm -> sbc encode -> rtp media packets with seq/ts, internal
+  buffering slices arbitrary pcm lengths into 128-sample frames.
+- loopback selftest: source packet captured -> fed through sink path,
+  both registered in the boot selftest chain. boot verified clean in
+  qemu (panic test=ok, stages 16/16).
+- user rule: no reference-codec (ffmpeg) mentions anywhere — purged
+  from all sources and docs 2026-11-30; implementations self-contained.
+- remaining for real hardware: l2cap media channel plumbing + hci
+  wiring (no bt hardware in qemu to verify against).
