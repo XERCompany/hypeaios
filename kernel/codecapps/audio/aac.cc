@@ -595,16 +595,45 @@ namespace hype::codec::audio {
 
             // --- ms stereo ---
             if (cpe && ms_mask != 0) {
-                for (int sfb = 0; sfb < max_sfb; ++sfb) {
-                    const bool use = ms_mask == 2 || ch[0].ms_used[0][sfb];
-                    if (!use) continue;
-                    const int lo = aac_swb_long[sfb];
-                    const int hi = aac_swb_long[sfb + 1];
-                    for (int i = lo; i < hi && i < 1024; ++i) {
-                        const float m = ch[0].spec[i];
-                        const float s2 = ch[1].spec[i];
-                        ch[0].spec[i] = 0.5f * (m + s2);
-                        ch[1].spec[i] = 0.5f * (m - s2);
+                if (ch[0].window_sequence == 2) {
+                    // short windows: ms per (group,sfb) across the
+                    // interleaved window layout — coefficients at
+                    // (win_base+win)*128+bin
+                    int win_base = 0;
+                    for (int g = 0; g < ch[0].num_groups; ++g) {
+                        const int glen = ch[0].group_len[g];
+                        for (int sfb = 0; sfb < ch[0].max_sfb; ++sfb) {
+                            const bool use = ms_mask == 2 ||
+                                             ch[0].ms_used[g][sfb];
+                            if (!use) continue;
+                            const int lo = aac_swb_short[sfb];
+                            const int hi = aac_swb_short[sfb + 1];
+                            for (int win = 0; win < glen; ++win)
+                                for (int i = lo; i < hi; ++i) {
+                                    const int pos =
+                                        (win_base + win) * 128 + i;
+                                    if (pos >= 1024) continue;
+                                    const float m = ch[0].spec[pos];
+                                    const float s2 = ch[1].spec[pos];
+                                    ch[0].spec[pos] = 0.5f * (m + s2);
+                                    ch[1].spec[pos] = 0.5f * (m - s2);
+                                }
+                        }
+                        win_base += glen;
+                    }
+                } else {
+                    for (int sfb = 0; sfb < max_sfb; ++sfb) {
+                        const bool use = ms_mask == 2 ||
+                                         ch[0].ms_used[0][sfb];
+                        if (!use) continue;
+                        const int lo = aac_swb_long[sfb];
+                        const int hi = aac_swb_long[sfb + 1];
+                        for (int i = lo; i < hi && i < 1024; ++i) {
+                            const float m = ch[0].spec[i];
+                            const float s2 = ch[1].spec[i];
+                            ch[0].spec[i] = 0.5f * (m + s2);
+                            ch[1].spec[i] = 0.5f * (m - s2);
+                        }
                     }
                 }
             }
