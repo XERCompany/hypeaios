@@ -1,6 +1,7 @@
 #include "kernel/codecapps/arena.h"
 #include "kernel/codecapps/archive/archive.h"
 #include "kernel/codecapps/audio/adpcm.h"
+#include "kernel/codecapps/audio/aaccodec.h"
 #include "kernel/codecapps/audio/aiff.h"
 #include "kernel/codecapps/audio/alac_codec.h"
 #include "kernel/codecapps/audio/flac.h"
@@ -355,8 +356,8 @@ namespace hype::codec {
              codec_stub_encode},
             {"ac3", CodecKind::Audio, CodecId::Ac3, 0, probe_ac3, codec_stub_decode,
              codec_stub_encode},
-            {"aac", CodecKind::Audio, CodecId::Aac, 0, probe_aac, codec_stub_decode,
-             codec_stub_encode},
+            {"aac", CodecKind::Audio, CodecId::Aac, codec_flag_decode, probe_aac,
+             audio_aac_decode, codec_stub_encode},
             {"ogg", CodecKind::Container, CodecId::Ogg, codec_flag_decode, probe_ogg,
              audio_ogg_decode, codec_stub_encode},
             {"mp4", CodecKind::Container, CodecId::Mp4, 0, probe_mp4, codec_stub_decode,
