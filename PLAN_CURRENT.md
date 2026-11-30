@@ -510,3 +510,16 @@ encoder externally verified (0.989) so roundtrip isolates decoder bugs.
   misalignment (amplitude roughly right, shape destroyed). next step:
   bit-tracer comparing encoder sectioning/book-choice vs decoder parse.
 - harness: /tmp/aactest/{xform_test.cc,aacrt.cc,enc_tu.cc,dec_tu.cc,stubs.inc}
+
+## aac codec line CLOSED (2026-11-30 final)
+roundtrip harness: encoder -> decoder both kernel, corr 0.9957 (sine, left channel).
+root causes fixed this wave:
+- MDCT phase n0 = 1/2 + N/4 both sides (was N/8 — wrong vs standard mdct
+  definition; exact-math python reproduction proved formulas structurally wrong,
+  empirical scan of variants found N/4 perfect at corr 0.9998 amp 1.000)
+- decoder imdct double-precision phase math (float trig broke at ~6400 rad)
+diagnostic lessons: bitstream layer was never broken (tracer showed books/sf/spec
+matching encoder exactly); the "0.218 correlation" scare was a measurement
+artifact — stereo-interleaved pcm read as mono doubles apparent frequency.
+full codec line state: aac enc 0.989 ext / roundtrip 0.9957, sbc dec 1.0,
+sbc enc 0.82, aac registry dec=yes enc=yes.

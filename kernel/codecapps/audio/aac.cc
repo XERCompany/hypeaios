@@ -134,14 +134,15 @@ namespace hype::codec::audio {
         // imdct n/2 spectral -> n time samples (slow direct form —
         // honest v1; fft optimization is a documented later step)
         void imdct(const float* spec, float* time, int n) noexcept {
-            // spec form: x[n] = (2/N) sum X[k] cos(2pi/N (n+1/2+N/8)(k+1/2))
+            // spec form: x[n] = (2/N) sum X[k] cos(2pi/N (n+1/2+N/4)(k+1/2))
+            // — n0 = 1/2 + N/4 standard mdct phase (was N/8, wrong)
             const int n2 = n / 2;
             const float scale = 2.f / n;
             for (int i = 0; i < n; ++i) {
                 double acc = 0.0;
                 for (int k = 0; k < n2; ++k) {
                     const double phase = 6.283185307179586 / n *
-                        (i + 0.5 + n / 8.0) * (k + 0.5);
+                        (i + 0.5 + n / 4.0) * (k + 0.5);
                     acc += spec[k] * cosd_t(phase);
                 }
                 time[i] = static_cast<float>(acc * scale);
