@@ -123,6 +123,7 @@ namespace hype::codec::audio { bool shn_selftest() noexcept; }
 namespace hype::codec::audio { bool mpc_selftest() noexcept; }
 namespace hype::bt { bool sbcdec_selftest() noexcept; }
 #include "kernel/bt/a2dp.h"
+#include "kernel/bt/avctl.h"
 namespace hype::net { bool rtp_selftest() noexcept; }
 namespace hype::codec::audio { bool psycho_selftest() noexcept; }
 namespace hype::codec::audio { bool xtalk_selftest() noexcept; }
@@ -460,6 +461,7 @@ namespace {
         hype::bt::sbcdec_selftest();
         hype::bt::a2dp::a2dp_selftest();
         hype::bt::a2dp::a2dp_source_selftest();
+        hype::bt::avctl::avctl_selftest();
         hype::net::rtp_selftest();
         hype::codec::audio::psycho_selftest();
         hype::codec::audio::xtalk_selftest();
