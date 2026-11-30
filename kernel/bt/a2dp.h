@@ -45,6 +45,35 @@ namespace hype::bt {
         // concatenated sbc frames. safe to call from hci rx context.
         void a2dp_media_receive(const hcpp::u8* data, hcpp::size_t len) noexcept;
 
+        // ---- source role: hypeai audio out to bt headphones ----
+        // (the oobe "bluetooth audio output" path). pcm is pulled from
+        // the system mixer render, encoded to sbc, wrapped in avdtp
+        // media packets and handed to the l2cap media channel.
+
+        using MediaSendFn = bool (*)(const hcpp::u8* pkt, hcpp::size_t len,
+                                     void* ctx) noexcept;
+
+        struct SourceInfo {
+            bool streaming;
+            hcpp::u32 sample_rate;
+            hcpp::u32 frames_sent;
+            hcpp::u32 pcm_samples_encoded;
+            hcpp::u16 rtp_seq;
+        };
+
+        // media_send is the transport hook: l2cap media channel write.
+        void a2dp_source_init(MediaSendFn send, void* ctx) noexcept;
+        bool a2dp_source_start() noexcept;
+        void a2dp_source_stop() noexcept;
+
+        // encode interleaved stereo pcm (44.1khz) into media packets and
+        // send. frames = samples per channel; any length — internal
+        // buffering slices it into 128-sample sbc frames.
+        void a2dp_source_send_pcm(const hcpp::i16* pcm, hcpp::u32 frames) noexcept;
+
+        SourceInfo a2dp_source_info() noexcept;
+        bool a2dp_source_selftest() noexcept;
+
         SinkInfo a2dp_info() noexcept;
         bool a2dp_selftest() noexcept;
     }
