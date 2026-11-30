@@ -33,6 +33,8 @@ namespace hype::hxrt {
         hxedit_register_xau();
         hxrt_register(hxview_app());
         hxview_register_xau();
+        hxrt_register(hxsmart_app());
+        hxsmart_register_xau();
         hxrt_register(dynamicpipe_app());
         hxrt_register(audioplayer_app());
         hxrt_register(audioprovider_app());

@@ -15,6 +15,8 @@ namespace hype::hxrt {
     const HxerHeader* hxedit_app() noexcept;
     void hxedit_register_xau() noexcept;
     void hxedit_open_file(const char* path) noexcept;
+    const HxerHeader* hxsmart_app() noexcept;
+    void hxsmart_register_xau() noexcept;
     const HxerHeader* hxview_app() noexcept;
     void hxview_register_xau() noexcept;
     void hxview_open_file(const char* path) noexcept;
