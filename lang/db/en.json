@@ -37,6 +37,10 @@
     "OobeScanning": "Scanning…",
     "OobeNoDevices": "No devices found yet",
     "OobeSelectDevice": "Select your audio device",
-    "OobeSelectNetwork": "Select a network to connect"
+    "OobeSelectNetwork": "Select a network to connect",
+    "GreeterUserLabel": "user",
+    "GreeterMethodPin": "method: PIN — digits, Enter (Tab=method)",
+    "GreeterMethodPassword": "method: PASSWORD — type, Enter",
+    "GreeterMethodNone": "method: press Enter to sign in"
   }
 }

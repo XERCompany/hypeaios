@@ -29,6 +29,18 @@
     "OobeScanning": "Procurando…",
     "OobeNoDevices": "Nenhum dispositivo encontrado",
     "OobeSelectDevice": "Selecione seu dispositivo de áudio",
-    "OobeSelectNetwork": "Selecione uma rede"
+    "OobeSelectNetwork": "Selecione uma rede",
+    "GreeterUserLabel": "usuário",
+    "GreeterMethodPin": "método: PIN — dígitos, Enter (Tab=método)",
+    "GreeterMethodPassword": "método: SENHA — digite, Enter",
+    "GreeterMethodNone": "método: Enter para entrar",
+    "BootTip1": "Dica: falar é fácil, mostre-me o código — Linus Torvalds",
+    "BootTip2": "Dica: otimização prematura é a raiz de todo mal — Knuth",
+    "BootTip3": "Dica: a melhor mensagem de erro é a que nunca aparece",
+    "BootTip4": "Dica: primeiro resolva, depois embeleze, então acelere — Kent Beck",
+    "BootTip5": "Dica: backup nunca testado não é backup",
+    "BootTip6": "Dica: simplicidade é o máximo da sofisticação",
+    "BootTip7": "Dica: cada linha de código é um passivo",
+    "BootTip8": "Dica: funciona? não mexa"
   }
 }

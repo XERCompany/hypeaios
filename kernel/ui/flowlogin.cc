@@ -15,6 +15,7 @@
 #include "kernel/ui/text_render.h"
 #include "kernel/ui/theme.h"
 #include "kernel/ui/uiscale.h"
+#include "kernel/lang/i18n.h"
 #include "kernel/ui/widget_tree.h"
 #include "kernel/ui/widgets/button.h"
 #include "kernel/ui/widgets/inputotp.h"
@@ -59,11 +60,12 @@ namespace hype::ui::flowlogin {
         void refresh_method_label() noexcept {
             const char* hint = "";
             switch (method) {
-                case hello::HelloMethod::PinCode: hint = "method: PIN \xE2\x80\x94 digits, Enter (Tab=method)"; break;
-                case hello::HelloMethod::Password: hint = "method: PASSWORD \xE2\x80\x94 type, Enter"; break;
-                case hello::HelloMethod::PasskeyFlash: hint = "method: PASSKEY FLASH \xE2\x80\x94 insert token, Enter"; break;
-                case hello::HelloMethod::BioSmart: hint = "method: BIOSMART \xE2\x80\x94 sensor, Enter"; break;
-                default: hint = "method: key"; break;
+                case hello::HelloMethod::PinCode:
+                    hint = lang::i18n_text(lang::Msg::GreeterMethodPin); break;
+                case hello::HelloMethod::Password:
+                    hint = lang::i18n_text(lang::Msg::GreeterMethodPassword); break;
+                default:
+                    hint = lang::i18n_text(lang::Msg::GreeterMethodNone); break;
             }
             hcpp::size_t i = 0;
             for (; hint[i] != '\0' && i + 1 < sizeof(method_label_text); ++i)
@@ -144,7 +146,7 @@ namespace hype::ui::flowlogin {
 
             secret.set_focused(true);
 
-            sign_in.set_label("Sign In");
+            sign_in.set_label(lang::i18n_text(lang::Msg::GreeterSignIn));
             sign_in.set_style(ButtonStyle::Accent);
 
             column.add_child(&user_label);
@@ -181,10 +183,14 @@ namespace hype::ui::flowlogin {
         }
         user_uid = uid;
         hcpp::size_t pos = 0;
-        const char prefix[] = "user: ";
-        for (hcpp::size_t i = 0; prefix[i] != '\0' && pos + 1 < sizeof(user_label_text);
+        const char* ul = lang::i18n_text(lang::Msg::GreeterUserLabel);
+        for (hcpp::size_t i = 0; ul[i] != '\0' && pos + 1 < sizeof(user_label_text);
              ++i) {
-            user_label_text[pos++] = prefix[i];
+            user_label_text[pos++] = ul[i];
+        }
+        if (pos + 2 < sizeof(user_label_text)) {
+            user_label_text[pos++] = ':';
+            user_label_text[pos++] = ' ';
         }
         for (hcpp::size_t i = 0; i < name.size() && pos + 1 < sizeof(user_label_text);
              ++i) {

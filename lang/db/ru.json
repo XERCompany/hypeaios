@@ -37,6 +37,10 @@
     "OobeScanning": "Сканирование…",
     "OobeNoDevices": "Устройства пока не найдены",
     "OobeSelectDevice": "Выберите аудиоустройство",
-    "OobeSelectNetwork": "Выберите сеть для подключения"
+    "OobeSelectNetwork": "Выберите сеть для подключения",
+    "GreeterUserLabel": "пользователь",
+    "GreeterMethodPin": "метод: PIN — цифры, Enter (Tab=метод)",
+    "GreeterMethodPassword": "метод: ПАРОЛЬ — ввод, Enter",
+    "GreeterMethodNone": "метод: нажмите Enter для входа"
   }
 }
