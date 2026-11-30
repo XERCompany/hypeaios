@@ -53,7 +53,7 @@ namespace hcpp::ml {
         bool ok = out[0] == 3.0f && out[1] == 7.0f;
         float mm[4] = {};
         matmul(mm, m, m, 2, 2, 2);
-        ok = ok && mm[0] == 7.0f && mm[3] == 50.0f;
+        ok = ok && mm[0] == 7.0f && mm[1] == 10.0f && mm[2] == 15.0f && mm[3] == 22.0f;
         float rv[3] = {-1, 2, -3};
         relu(rv, 3);
         ok = ok && rv[0] == 0 && rv[1] == 2;
